@@ -36,7 +36,8 @@ import tests  # noqa: E402,F401  - isola o ambiente (pasta de músicas temporár
 os.environ.setdefault("PROCLAMARE_NO_BROWSER", "1")
 
 import server  # noqa: E402
-from som import SomIndisponivel, SomService, VarreduraEmAndamento, local, modelo  # noqa: E402
+from som import (ALERTAS_DERIVADOS, MENSAGEM_NENHUMA_SAIDA, SomIndisponivel, SomService,  # noqa: E402
+                 VarreduraEmAndamento, local, modelo)
 from som import motor as motor_mod  # noqa: E402
 from som import vigia as vigia_mod  # noqa: E402
 from som.local import EndpointBruto  # noqa: E402
@@ -683,7 +684,8 @@ class TestSomService(unittest.TestCase):
         svc.atualizar_estado_vivo(linha.sid, volume_pct=50, exclusivo=True)
         self.assertEqual(codigos(), ["saida_em_uso_exclusivo"])
         svc.atualizar_estado_vivo(linha.sid, exclusivo=False, estado_dispositivo="desconectada")
-        self.assertEqual(codigos(), ["saida_ausente"])
+        # única saída do PC desconectada: além do alerta da saída, nenhuma caixa conectada
+        self.assertEqual(codigos(), ["nenhuma_saida_conectada", "saida_ausente"])
         svc.atualizar_estado_vivo(linha.sid, estado_dispositivo="disponivel")
         self.assertEqual(codigos(), [])
         svc.definir_motor_ok(False)
@@ -713,7 +715,8 @@ class TestSomService(unittest.TestCase):
         self.configurar_anuncio(svc, linha.sid)
         self.varrer(svc, ["local"])
         self.assertEqual(svc.estado_publico()["saida_anuncio"]["estado"], "ausente")
-        self.assertEqual([a["codigo"] for a in svc.estado_publico()["alertas"]], ["saida_ausente"])
+        self.assertEqual([a["codigo"] for a in svc.estado_publico()["alertas"]],
+                         ["nenhuma_saida_conectada", "saida_ausente"])
 
     def test_monitor_desligado_silencia_alertas_derivados(self) -> None:
         linha = montar(bruto_linha())[0]
@@ -765,6 +768,131 @@ class TestSomService(unittest.TestCase):
         svc.iniciar()
         svc.parar()
         svc.parar()
+
+
+class TestNenhumaSaidaConectada(unittest.TestCase):
+    CODIGO = "nenhuma_saida_conectada"
+
+    def novo(self, *saidas: modelo.Saida) -> SomService:
+        armazem, self.estado = armazem_em_memoria()
+        return SomService(armazem, adaptador_local=AdaptadorFalso(list(saidas)))
+
+    def varrer(self, svc: SomService) -> None:
+        svc.iniciar_varredura(["local"])
+        self.assertTrue(esperar(lambda: not svc._estado_varredura()["em_andamento"]))
+
+    def alerta(self, svc: SomService) -> dict | None:
+        return next((a for a in svc.estado_publico()["alertas"] if a["codigo"] == self.CODIGO), None)
+
+    def test_ativo_quando_todas_desconectadas_ou_ausentes_sem_chave_som(self) -> None:
+        linha, bt = montar(bruto_linha(estado=4), bruto_bt(estado=8))
+        svc = self.novo(linha, bt)
+        self.assertIsNone(svc.config_som())
+        self.varrer(svc)
+        alerta = self.alerta(svc)
+        self.assertEqual(set(alerta), {"codigo", "mensagem", "desde"})
+        self.assertEqual(alerta["mensagem"], MENSAGEM_NENHUMA_SAIDA)
+        self.assertTrue(alerta["mensagem"].startswith("Nenhuma caixa de som está conectada a este computador."))
+        self.assertIn(self.CODIGO, ALERTAS_DERIVADOS)
+
+    def test_cache_vazio_depois_da_varredura_alerta(self) -> None:
+        svc = self.novo()
+        self.varrer(svc)
+        self.assertIsNotNone(self.alerta(svc))
+
+    def test_inativo_antes_do_inventario_pronto(self) -> None:
+        svc = self.novo(*montar(bruto_linha(estado=4)))
+        self.assertIsNone(self.alerta(svc))
+        svc.publicar()
+        self.assertIsNone(self.alerta(svc))
+        self.varrer(svc)
+        self.assertIsNotNone(self.alerta(svc))
+
+    def test_inativo_se_ao_menos_uma_conectada_inclusive_mutada_ou_volume_zero(self) -> None:
+        linha, bt = montar(bruto_linha(), bruto_bt(estado=8))
+        svc = self.novo(linha, bt)
+        self.varrer(svc)
+        self.assertIsNone(self.alerta(svc))
+        svc.atualizar_estado_vivo(linha.sid, mutada=True)
+        self.assertIsNone(self.alerta(svc))
+        svc.atualizar_estado_vivo(linha.sid, mutada=False, volume_pct=0)
+        self.assertIsNone(self.alerta(svc))
+
+    def test_spotify_connect_conectado_nao_conta(self) -> None:
+        linha = montar(bruto_linha(estado=4))[0]
+        armazem, _ = armazem_em_memoria()
+        aparelhos = [{"id": ID_SPOTIFY, "name": "Echo", "type": "Speaker", "volume_percent": 30}]
+        svc = SomService(armazem, adaptador_local=AdaptadorFalso([linha]), fonte_spotify=lambda: aparelhos)
+        svc.iniciar_varredura(["local", "spotify"])
+        self.assertTrue(esperar(lambda: not svc._estado_varredura()["em_andamento"]))
+        self.assertTrue(any(s["tipo"] == "spotify_connect" for s in svc.saidas_publicas(remoto=False)["saidas"]))
+        self.assertIsNotNone(self.alerta(svc))
+
+    def test_vale_com_monitor_desligado(self) -> None:
+        linha = montar(bruto_linha(estado=4))[0]
+        svc = self.novo(linha)
+        entrada = {**entrada_ok(), "ref": {"endpoint_id": ID_REALTEK, "nome_sistema": "Alto-falantes (Realtek(R) Audio)"}}
+
+        def mut(som: dict) -> None:
+            som["saidas"][linha.sid] = entrada
+            som["saida_anuncio"] = linha.sid
+            som["monitor"].update(ativo=False)
+
+        svc.atualizar_config(mut)
+        self.varrer(svc)
+        self.assertEqual([a["codigo"] for a in svc.estado_publico()["alertas"]], [self.CODIGO])
+
+    def test_some_quando_uma_saida_volta_e_volta_a_aparecer(self) -> None:
+        linha = montar(bruto_linha())[0]
+        svc = self.novo(linha)
+        self.varrer(svc)
+        svc.atualizar_estado_vivo(linha.sid, estado_dispositivo="desconectada")
+        self.assertIsNotNone(self.alerta(svc))
+        svc.atualizar_estado_vivo(linha.sid, estado_dispositivo="disponivel")
+        self.assertIsNone(self.alerta(svc))
+        svc.atualizar_estado_vivo(linha.sid, estado_dispositivo="ausente")
+        self.assertIsNotNone(self.alerta(svc))
+
+    def test_desde_estavel_entre_recalculos(self) -> None:
+        svc = self.novo(*montar(bruto_linha(estado=4)))
+        self.varrer(svc)
+        desde = self.alerta(svc)["desde"]
+        time.sleep(1.1)
+        svc.publicar()
+        self.assertEqual(self.alerta(svc)["desde"], desde)
+
+    def test_1a_varredura_com_erro_nao_alerta_mas_saida_ausente_segue(self) -> None:
+        armazem, _ = armazem_em_memoria()
+        svc = SomService(armazem, adaptador_local=AdaptadorFalso(erro=True))
+        self.varrer(svc)
+        self.assertIsNone(self.alerta(svc))
+        self.assertTrue(svc._inventario_pronto)
+
+    def test_varredura_boa_depois_de_erro_alerta(self) -> None:
+        adaptador = AdaptadorFalso(montar(bruto_linha(estado=4)), erro=True)
+        armazem, _ = armazem_em_memoria()
+        svc = SomService(armazem, adaptador_local=adaptador)
+        self.varrer(svc)
+        self.assertIsNone(self.alerta(svc))
+        adaptador.erro = False
+        self.varrer(svc)
+        self.assertIsNotNone(self.alerta(svc))
+
+    def test_varredura_boa_e_depois_falha_apaga_o_aviso(self) -> None:
+        adaptador = AdaptadorFalso(montar(bruto_linha(estado=4)))
+        armazem, _ = armazem_em_memoria()
+        svc = SomService(armazem, adaptador_local=adaptador)
+        self.varrer(svc)
+        self.assertIsNotNone(self.alerta(svc))
+        adaptador.erro = True
+        self.varrer(svc)
+        self.assertIsNone(self.alerta(svc))
+
+    def test_indisponivel_nao_alerta(self) -> None:
+        armazem, _ = armazem_em_memoria()
+        svc = SomService(armazem, adaptador_local=AdaptadorFalso(disponivel=False))
+        svc._executar_varredura(1, ["local"])
+        self.assertIsNone(self.alerta(svc))
 
 
 # ---------------------------------------------------------------------------
@@ -1000,6 +1128,17 @@ class TestRotasLocal(BaseRotas):
         est = self.local("get", "/api/som/estado").get_json()
         self.assertFalse(est["disponivel"])
         self.assertEqual(self.local("get", "/api/som/saidas").get_json()["saidas"], [])
+
+
+class TestRotaNenhumaSaidaConectada(BaseRotas):
+    def test_estado_traz_o_alerta_com_codigo_mensagem_e_desde(self) -> None:
+        linha = montar(bruto_linha(estado=4))[0]
+        server.SOM.aplicar_resultado_local(
+            local.ResultadoLocal(saidas=[linha.copia()], padrao_sid=None, sdl_ok=True))
+        est = self.local("get", "/api/som/estado").get_json()
+        alerta = next(a for a in est["alertas"] if a["codigo"] == "nenhuma_saida_conectada")
+        self.assertEqual(set(alerta), {"codigo", "mensagem", "desde"})
+        self.assertEqual(alerta["mensagem"], MENSAGEM_NENHUMA_SAIDA)
 
 
 class TestRotasRemoto(BaseRotas):

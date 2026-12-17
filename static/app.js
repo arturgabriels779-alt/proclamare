@@ -12893,7 +12893,9 @@
   // só por textContent — nomes de terceiros nunca passam por innerHTML.
   const SOM_HEARD_TTL_MS = 5 * 60 * 1000; // igual ao servidor: teste vale por 5 min
   const SOM_VISTO_KEY = "proclamare_som_visto"; // alertas "visto" neste aparelho
-  const SOM_AVISOS_FIXOS = ["padrao_windows_mudou", "saida_alterada_remoto", "usb_mudou_retestar", "saida_mudou"];
+  const SOM_AVISOS_FIXOS = ["padrao_windows_mudou", "saida_alterada_remoto", "usb_mudou_retestar", "saida_mudou", "nenhuma_saida_conectada"];
+  // v2.8.12: o único aviso de som que o gerente (capacidade "musica", sem "som") também vê: é ele quem tenta tocar música
+  const SOM_AVISO_GERENTE = "nenhuma_saida_conectada";
   const SOM_GRUPOS = [
     ["pc", "Neste PC"],
     ["bluetooth", "Bluetooth"],
@@ -13102,14 +13104,15 @@
   function somAplicarAvisos(d) {
     const vistos = somLerVistos();
     const lista = d && d.disponivel === true && Array.isArray(d.alertas) ? d.alertas : [];
-    const fixos = lista.filter((a) => a && SOM_AVISOS_FIXOS.includes(a.codigo) && !(a.codigo === "saida_alterada_remoto" && vistos[a.codigo] === a.desde));
-    const sig = JSON.stringify([fixos.map((a) => [a.codigo, a.desde, a.mensagem]), somComoCorrigir]);
+    const completo = pode("som");
+    const fixos = lista.filter((a) => a && SOM_AVISOS_FIXOS.includes(a.codigo) && (completo || a.codigo === SOM_AVISO_GERENTE) && !(a.codigo === "saida_alterada_remoto" && vistos[a.codigo] === a.desde));
+    const sig = JSON.stringify([fixos.map((a) => [a.codigo, a.desde, a.mensagem]), somComoCorrigir, completo]);
     if (sig === somAvisosSig) return;
     somAvisosSig = sig;
     somNotices.hidden = fixos.length === 0;
     const frag = document.createDocumentFragment();
     for (const a of fixos) {
-      const bad = a.codigo === "saida_alterada_remoto";
+      const bad = a.codigo === "saida_alterada_remoto" || a.codigo === SOM_AVISO_GERENTE;
       const card = somEl("div", "som-notice" + (bad ? " som-notice--bad" : ""));
       const icon = makeIcon("alert");
       icon.classList.add("som-notice__icon");
@@ -13119,8 +13122,12 @@
         body.appendChild(somEl("p", "som-notice__more",
           "No Windows: Configurações → Sistema → Som → Saída, e escolha o aparelho que toca a música da loja. O Proclamare não troca o padrão do Windows por você."));
       }
+      if (a.codigo === SOM_AVISO_GERENTE && somComoCorrigir) {
+        body.appendChild(somEl("p", "som-notice__more",
+          "Ligue o cabo do amplificador no conector VERDE (saída, desenho de fone) atrás do computador — o azul e o rosa são entradas. Se a caixa é USB, HDMI ou Bluetooth, confira se está ligada. Depois, no Windows, em Configurações → Sistema → Som, escolha a caixa como saída."));
+      }
       const acoes = somEl("div", "som-notice__actions");
-      if (a.codigo === "padrao_windows_mudou") {
+      if (a.codigo === "padrao_windows_mudou" || a.codigo === SOM_AVISO_GERENTE) {
         const b = somBotaoTexto(somComoCorrigir ? "Ocultar" : "Como corrigir", "como-corrigir");
         b.setAttribute("aria-expanded", String(somComoCorrigir));
         acoes.appendChild(b);
@@ -13131,7 +13138,7 @@
         b.dataset.desde = String(a.desde || "");
         acoes.appendChild(b);
       }
-      acoes.appendChild(somBotaoTexto("Ver saídas de som", "abrir"));
+      if (completo) acoes.appendChild(somBotaoTexto("Ver saídas de som", "abrir"));
       body.appendChild(acoes);
       card.append(icon, body);
       frag.appendChild(card);
@@ -13157,7 +13164,8 @@
 
   /** Cada alerta novo vira um toast discreto, uma vez (os fixos já têm cartão próprio). */
   function somToasts(d) {
-    if (!d || d.disponivel !== true || !Array.isArray(d.alertas)) return;
+    // v2.8.12: o gerente também lê /api/som/estado, mas os toasts de som continuam só do ADM (ele vê só o cartão SOM_AVISO_GERENTE)
+    if (!pode("som") || !d || d.disponivel !== true || !Array.isArray(d.alertas)) return;
     for (const a of d.alertas) {
       if (!a || SOM_AVISOS_FIXOS.includes(a.codigo) || typeof a.mensagem !== "string" || !a.mensagem) continue;
       const chave = a.codigo + "|" + a.desde;
@@ -13179,7 +13187,7 @@
     if (sig === somEstadoSig) return;
     somEstadoSig = sig;
     somState.estado = d;
-    somAplicarTile(somTileView(d));
+    somAplicarTile(pode("som") ? somTileView(d) : null); // o gerente (só "musica") não vê o tile nem abre as saídas
     somAplicarAvisos(d);
     somToasts(d);
     const prefs = somLerPrefs(d.preferencias); // o servidor ainda não manda; se passar a mandar, já funciona
@@ -13863,7 +13871,7 @@
     scheduler.add("sessao-ociosa", conferirSessaoOciosa, 15000, { enabled: () => auth.modoContas && auth.local });
     // Som da loja: tile a cada 10 s; a lista do assistente a 1 s, só com o diálogo aberto (v2.8: só com "som")
     somReiniciar();
-    scheduler.add("som-estado", pollSomEstado, 10000, { immediate: true, enabled: () => pode("som") });
+    scheduler.add("som-estado", pollSomEstado, 10000, { immediate: true, enabled: () => pode("som") || pode("musica") });
     scheduler.add("som-saidas", pollSomSaidas, 1000, { enabled: () => somAberto && pode("som") });
     scheduler.add("spotify-now", pollSpotifyNow, 4000, { enabled: spotifyActive });
     // Reconfere a conexão do Spotify (falha transitória no 1º carregamento, token revogado, login em outro PC)

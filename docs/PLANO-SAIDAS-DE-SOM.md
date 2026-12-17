@@ -365,7 +365,7 @@ Ficam só no PC local:
   "alertas": [ { "codigo", "mensagem", "desde" } ],
   "anuncio_em_andamento": false
 }
-Códigos de alerta F1: saida_ausente, saida_mutada, volume_zero, saida_em_uso_exclusivo ("desligue 'permitir controle exclusivo' / o modo exclusivo do Spotify"), padrao_windows_mudou ("a música e as tarefas agendadas foram para X"), anuncio_sem_sinal, silencio, saida_mudou, usb_mudou_retestar, motor_contaminado, saida_alterada_remoto ("Saída de anúncio alterada por aparelho remoto (IP x)").
+Códigos de alerta F1: saida_ausente, saida_mutada, volume_zero, saida_em_uso_exclusivo ("desligue 'permitir controle exclusivo' / o modo exclusivo do Spotify"), padrao_windows_mudou ("a música e as tarefas agendadas foram para X"), anuncio_sem_sinal, silencio, saida_mudou, usb_mudou_retestar, motor_contaminado, nenhuma_saida_conectada (v2.8.12: derivado, vale sem a chave `som` e com o monitor desligado; ativo quando, depois da 1ª varredura, nenhuma saída local/bluetooth está conectada; mutada ou volume 0 contam como conectada; Spotify/Cast/DLNA nunca contam), saida_alterada_remoto ("Saída de anúncio alterada por aparelho remoto (IP x)").
 F2: duck_restaurado, tarefa_agendada_tocando. F5: aparelho_rede_mudou_ip, aparelho_rede_mudou_mac.
 
 2) GET /api/som/saidas   (poll de 1 s só com o diálogo aberto)
