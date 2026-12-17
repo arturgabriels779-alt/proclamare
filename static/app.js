@@ -1935,7 +1935,7 @@
     if (it.id) {
       // v2.8 (P1): quem gravou esta mensagem por último (só modo contas); mensagem nova ainda não tem autor
       const autor = mk("p", "autor msg-card__autor");
-      // fab-1..fab-6 sem autor (mesmo depois do 1º salvamento em modo contas) seguem "de fábrica", não "Antes das contas"
+      // fab-1..fab-7 sem autor (mesmo depois do 1º salvamento em modo contas) seguem "de fábrica", não "Antes das contas"
       const deFab = msgs.deFabrica || (!it.autorNome && /^fab-/.test(it.id));
       pintarAutor(autor, it.autorNome, deFab ? "Mensagem de fábrica" : "");
       if (!autor.hidden) li.append(autor);
