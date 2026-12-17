@@ -598,6 +598,12 @@ deixe ligado. Se desligar, o painel avisa que a fala sai sem o corte de agudos. 
 um pouco mais de tempo para começar (a fala é preparada antes). Se o limitador não conseguir processar uma fala, ela toca
 como sempre e o anúncio não falha.
 
+**Equalização da voz (v2.8.13, só o administrador).** Na aba **Equalização** (com o limitador ligado), quatro controles ajustam o
+timbre da fala dos anúncios, das mensagens prontas, dos horários com anúncio e do **Testar caixas**: **Grave**, **Médio** e
+**Agudo** (de −12 a +12 dB, 0 = sem mudança) e **Reforço** (de 0 a +12 dB, aumenta o volume da fala). O limitador continua por
+último, então o pico nunca passa de −6 dB, mesmo com tudo no máximo; sinetas, áudios agendados e música não mudam. Com o
+limitador desligado a fala toca como foi gerada, sem a equalização. Teste com o **Testar caixas** a cada ajuste. Cuidado com o **Agudo** alto: acima de +6 ele desfaz o corte de agudos fortes do limitador (o pico continua travado, mas o som fica mais estridente e cansa os tweeters); com o **Reforço** alto a fala passa mais tempo encostada no limite. Comece com ajustes pequenos (+2 a +4).
+
 **Volumes e travas de segurança (v2.8.7).** Para dar mais segurança ao equipamento, o Proclamare tem travas. Elas
 **avisam e pedem confirmação**; quem decide é você:
 

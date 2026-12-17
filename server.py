@@ -1,5 +1,5 @@
 """
-Proclamare — servidor local (v2.8.12 "Aviso: nenhuma caixa de som conectada"; v2.8.11 "Mensagens prontas em mineirês leve"; v2.8.10 "Teste das caixas em loop; trava da sineta em 30%"; v2.8.9 "Vozes Seraphina e Remy; Antônio saiu"; v2.8.8 "Limitador da voz"; v2.8.7 "Segurança do som"; v2.8.6 "Sinetas suaves"; v2.8.5 "Volume da voz"; v2.8.4 "Volume do aviso"; v2.8.3 "Atualizador: ignora ZIP antigo"; v2.8.2 "Nome das músicas = nome do arquivo"; v2.8.1 "Aviso Avião (ding-dong)"; v2.8 "Aviso sonoro, contas e perfis"; v2.7.1 "Segurança"; v2.7 "Salvar playlists"; v2.6 "Listas" e "Programação"; v2.5 "Mensagens e Desligar"; base v2.4.2 "Spotify", v2.4.1 "tempo da música", v2.4 "Minhas músicas", v2.3 saídas de som, v2.2.1 e v2.2 com PIN)
+Proclamare — servidor local (v2.8.13 "Equalização da voz (só ADM)"; v2.8.12 "Aviso: nenhuma caixa de som conectada"; v2.8.11 "Mensagens prontas em mineirês leve"; v2.8.10 "Teste das caixas em loop; trava da sineta em 30%"; v2.8.9 "Vozes Seraphina e Remy; Antônio saiu"; v2.8.8 "Limitador da voz"; v2.8.7 "Segurança do som"; v2.8.6 "Sinetas suaves"; v2.8.5 "Volume da voz"; v2.8.4 "Volume do aviso"; v2.8.3 "Atualizador: ignora ZIP antigo"; v2.8.2 "Nome das músicas = nome do arquivo"; v2.8.1 "Aviso Avião (ding-dong)"; v2.8 "Aviso sonoro, contas e perfis"; v2.7.1 "Segurança"; v2.7 "Salvar playlists"; v2.6 "Listas" e "Programação"; v2.5 "Mensagens e Desligar"; base v2.4.2 "Spotify", v2.4.1 "tempo da música", v2.4 "Minhas músicas", v2.3 saídas de som, v2.2.1 e v2.2 com PIN)
 =========================================================================
 Backend Flask que roda no computador ligado ao amplificador/caixas de som
 da loja. Serve a interface (static/) e cuida de três coisas:
@@ -66,7 +66,7 @@ Inventário de rotas (v2.8)
   POST /api/announce                       pin | 10/min por IP remoto | {"text","teste"?} (engine/voice/speed/offline_voice_id: ignorados; outra chave = 400)
   GET  /api/voices                         local | - | -
   GET  /api/voz                            pin | - | -
-  POST /api/voz                            pin | 20/min | {"motor"?,"voz"?,"velocidade"?,"aviso"?,"aviso_volume"? (so ADM),"voz_volume"? (so ADM),"limitador"? (bool, so ADM)}
+  POST /api/voz                            pin | 20/min | {"motor"?,"voz"?,"velocidade"?,"aviso"?,"aviso_volume"? (so ADM),"voz_volume"? (so ADM),"limitador"? (bool, so ADM),"eq_grave"|"eq_medio"|"eq_agudo"? (int -12..12, so ADM),"eq_reforco"? (int 0..12, so ADM)}
   POST /api/voz/ouvir                      pin | 6/min por IP remoto, 20/10 min no total | {"aviso"}
   GET  /api/teste-caixas                   pin | - | - (v2.8.10)
   POST /api/teste-caixas/iniciar           pin | 10/min por IP e conta | {"mensagem_id"} (so ADM)
@@ -548,7 +548,15 @@ Contrato v2.8 (Parte A: voz da loja)
   setProperty("volume") e volta a 1.0 no finally (o motor é cacheado pelo pyttsx3); (3) saída fixada: MotorAudio.tocar(volume=)
   só na chamada da FALA em _som_tocar_anuncio (ganho do mixer por item, sem reescrever o WAV/mp3, sem tocar o motor inteiro; aviso
   e sineta do fim seguem no volume deles). Auditoria: voz_salvar com voz_volume=<número> (sem texto).
-  GET  /api/voz   -> {ok, voz_loja:{motor,voz,velocidade,aviso,aviso_volume,voz_volume,agendado_volume,limitador,definida}, opcoes:{motores,vozes[{id,nome}],avisos[{id,nome}]}}
+  Equalização da voz (v2.8.13, só ADM; modo PIN: só o PC das caixas, como voz_volume): config.json["voz_loja"]["eq_grave"|"eq_medio"|
+  "eq_agudo"] = int -12..+12 dB (passo 1; low-shelf 150 Hz / peaking 1 kHz Q 0,9 / high-shelf 3,5 kHz) e "eq_reforco" = int 0..+12 dB (ganho
+  linear); padrão 0 nas quatro (bool, float, str, fora da faixa = 400 com "campo" no POST e padrão na leitura). Exigem a capacidade
+  "voz_volume" (sem capacidade nova; 403 sem gravar nada para gerente/funcionário). Valem SÓ para a FALA dos anúncios (digitados, Mensagens,
+  agendados do tipo anuncio, teste das caixas), nunca para sinetas, música, áudio agendado nem "Ouvir", e SÓ com o limitador LIGADO (desligado
+  toca o original, sem EQ). Rodam em som/limitador.py (`Equalizacao`) ANTES do passa-baixa e do limitador, que segue por último com o mesmo
+  teto de -6 dBFS (+12 em tudo nunca passa dele). Lidas UMA vez por anúncio junto com o resto de voz_loja(); falha = a fala original toca.
+  Auditoria: voz_salvar com eq_*=<número> (só números).
+  GET  /api/voz   -> {ok, voz_loja:{motor,voz,velocidade,aviso,aviso_volume,voz_volume,agendado_volume,limitador,eq_grave,eq_medio,eq_agudo,eq_reforco,definida}, opcoes:{motores,vozes[{id,nome}],avisos[{id,nome}]}}
   POST /api/voz   -> qualquer subconjunto (>= 1) de motor/voz/velocidade/aviso/aviso_volume/voz_volume; o resto é preservado. Chave fora
                      da lista = 400 "Campo desconhecido."; valor inválido = 400 com "campo" (a validação vem ANTES da
                      permissão: 400 antes de 403). 20 gravações/min por IP e por conta (o teto vem ANTES do 403 de
@@ -4905,8 +4913,15 @@ def _sintetizar_wav_legado(texto: str, velocidade_wpm: int, voz_id: str | None, 
     return som_pkg.motor.sintetizar_wav_pyttsx3(texto, velocidade_wpm, voz_id, destino)
 
 
-def _limitar_fala_mp3(mp3: Path, ler_pcm: Callable[[Path], tuple[bytes, int, int, int]]) -> Path | None:
+def _eq_da_loja(loja: dict[str, Any]) -> som_limitador.Equalizacao:
+    """v2.8.13: a equalização da voz (grave, médio, agudo, reforço) do `voz_loja()` já lido (valores sempre válidos)."""
+    return som_limitador.Equalizacao(loja["eq_grave"], loja["eq_medio"], loja["eq_agudo"], loja["eq_reforco"])
+
+
+def _limitar_fala_mp3(mp3: Path, ler_pcm: Callable[[Path], tuple[bytes, int, int, int]],
+                      eq: som_limitador.Equalizacao | None = None) -> Path | None:
     """
+    v2.8.13: `eq` = equalização da voz (só vale porque o limitador está ligado; quem chama já decidiu isso).
     v2.8.8: decodifica o mp3 (`ler_pcm` roda na thread de áudio: `_ler_pcm_legado` ou `SOM.motor.ler_pcm`), limita na
     thread de quem chama e grava `anuncio_<hex>.wav` (o prefixo da limpeza de sempre). Devolve o WAV ou None
     (qualquer falha: formato que não é PCM 16 bits, duração, erro; uma linha de log com o tipo e a fala original toca).
@@ -4917,7 +4932,7 @@ def _limitar_fala_mp3(mp3: Path, ler_pcm: Callable[[Path], tuple[bytes, int, int
         bruto, taxa, tamanho, canais = executar_no_audio(ler_pcm, mp3, timeout=LIMITADOR_DECODIFICAR_S)
         if tamanho != -16:
             raise som_limitador.ErroLimitador("formato do mixer", "formato")
-        return som_limitador.limitar_pcm16(bruto, taxa, canais, destino)
+        return som_limitador.limitar_pcm16(bruto, taxa, canais, destino, eq)
     except Exception as exc:  # noqa: BLE001 - o anúncio nunca falha por causa do limitador; só o tipo no log
         log.warning("Limitador da voz indisponível (%s); a fala sai sem ele.", type(exc).__name__)
         _registrar_falha_limitador(getattr(exc, "motivo", "erro"))
@@ -4925,16 +4940,16 @@ def _limitar_fala_mp3(mp3: Path, ler_pcm: Callable[[Path], tuple[bytes, int, int
         return None
 
 
-def _limitar_fala_wav(wav: Path) -> None:
-    """v2.8.8: limita um WAV de fala NO LUGAR (síntese offline). Falha = log com o tipo e o WAV original fica."""
+def _limitar_fala_wav(wav: Path, eq: som_limitador.Equalizacao | None = None) -> None:
+    """v2.8.8: limita um WAV de fala NO LUGAR (síntese offline; v2.8.13: com a `eq` da voz). Falha = log com o tipo e o WAV original fica."""
     try:
-        som_limitador.limitar_wav(wav, wav)
+        som_limitador.limitar_wav(wav, wav, eq)
     except Exception as exc:  # noqa: BLE001
         log.warning("Limitador da voz indisponível (%s); a fala sai sem ele.", type(exc).__name__)
         _registrar_falha_limitador(getattr(exc, "motivo", "erro"))
 
 
-def _preparar_fala_offline_limitada(texto: str, voz_id: str | None) -> Path | None:
+def _preparar_fala_offline_limitada(texto: str, voz_id: str | None, eq: som_limitador.Equalizacao | None = None) -> Path | None:
     """
     v2.8.8 (fluxo legado, voz offline, limitador ligado): sintetiza a fala em WAV (thread de áudio, nada toca),
     limita e devolve o arquivo para tocar pelo mixer (INTERROMPÍVEL, ao contrário do SAPI falando direto). None =
@@ -4956,7 +4971,7 @@ def _preparar_fala_offline_limitada(texto: str, voz_id: str | None) -> Path | No
         _registrar_falha_limitador("sintese")
         apagar_audio(destino)
         return None
-    _limitar_fala_wav(destino)
+    _limitar_fala_wav(destino, eq)
     return destino
 
 
@@ -5028,13 +5043,18 @@ VOZ_LOJA_PADRAO: dict[str, Any] = {"motor": "auto", "voz": "francisca", "velocid
                                    "aviso_volume": VOLUME_PADRAO, "voz_volume": VOZ_VOLUME_PADRAO,
                                    "agendado_volume": AGENDADO_VOLUME_PADRAO,
                                    "limitador": True,   # v2.8.8: começa LIGADO (só o ADM liga/desliga)
-                                   "travar_gerentes": False}   # v2.8.10: True = o gerente perde a capacidade `voz` (só o ADM muda)
+                                   "travar_gerentes": False,   # v2.8.10: True = o gerente perde a capacidade `voz` (só o ADM muda)
+                                   "eq_grave": 0, "eq_medio": 0, "eq_agudo": 0,   # v2.8.13: dB -12..12 (só o ADM muda)
+                                   "eq_reforco": 0}   # v2.8.13: dB 0..12
+CAMPOS_EQ_BANDAS = ("eq_grave", "eq_medio", "eq_agudo")
+CAMPOS_EQ = (*CAMPOS_EQ_BANDAS, "eq_reforco")
 CAMPOS_VOLUME_LOJA = ("aviso_volume", "voz_volume", "agendado_volume")
 # capacidade exigida para gravar cada volume (v2.8.7: o do agendado reaproveita `voz_volume`; volumes são só do ADM)
 CAPACIDADE_DO_VOLUME = {"aviso_volume": "aviso_volume", "voz_volume": "voz_volume", "agendado_volume": "voz_volume",
                         "limitador": "voz_volume",   # v2.8.8: o limitador da voz reaproveita a capacidade do volume da voz
-                        "travar_gerentes": "voz_volume"}   # v2.8.10: travar a voz para gerentes também é só do ADM
-CAMPOS_COM_CAPACIDADE = (*CAMPOS_VOLUME_LOJA, "limitador", "travar_gerentes")   # o que o POST /api/voz só aceita de quem tem a capacidade
+                        "travar_gerentes": "voz_volume",   # v2.8.10: travar a voz para gerentes também é só do ADM
+                        **dict.fromkeys(CAMPOS_EQ, "voz_volume")}   # v2.8.13: a equalização da voz também (sem capacidade nova)
+CAMPOS_COM_CAPACIDADE = (*CAMPOS_VOLUME_LOJA, "limitador", "travar_gerentes", *CAMPOS_EQ)   # o que o POST /api/voz só aceita de quem tem a capacidade
 VOZES_LOJA_NOMES = (("francisca", "Francisca (feminina)"),
                     ("seraphina", "Seraphina (feminina)"), ("remy", "Remy (masculina)"))
 # v2.8.9: o Antônio saiu; "antonio" gravado (config, aba antiga) vale como "remy". Mapa único, o da programacao.py.
@@ -5054,6 +5074,10 @@ def _voz_loja_campo_ok(campo: str, valor: Any) -> bool:
         return isinstance(valor, str) and valor in AVISOS
     if campo in ("limitador", "travar_gerentes"):   # v2.8.8/v2.8.10: só bool (1, "sim", None = inválido)
         return isinstance(valor, bool)
+    if campo in CAMPOS_EQ_BANDAS:   # v2.8.13: int (nunca bool/float/str) de -12 a +12
+        return type(valor) is int and -som_limitador.EQ_BANDA_MAX_DB <= valor <= som_limitador.EQ_BANDA_MAX_DB
+    if campo == "eq_reforco":   # v2.8.13: int de 0 a +12
+        return type(valor) is int and 0 <= valor <= som_limitador.EQ_REFORCO_MAX_DB
     if campo in CAMPOS_VOLUME_LOJA:   # mesma regra (10..100, múltiplo de 10); acima de 70 (2ª trava) só ganha a auditoria volume_alto
         return volume_valido(valor)
     return False
@@ -7694,6 +7718,7 @@ def voz_salvar() -> Response:
     v2.8.4: `aviso_volume` exige a capacidade "aviso_volume" (só o ADM; no modo PIN, só o PC das caixas): sem ela o
     corpo INTEIRO é recusado com 403 (nada é gravado, nem as outras chaves).
     v2.8.5: `voz_volume` (volume da fala) segue a mesma regra, com a capacidade "voz_volume".
+    v2.8.13: `eq_grave`/`eq_medio`/`eq_agudo` (int -12..12) e `eq_reforco` (int 0..12), também em subconjunto, com a capacidade "voz_volume".
     """
     corpo = corpo_json()
     exigir_chaves(corpo, VOZ_LOJA_PADRAO)
@@ -7734,7 +7759,7 @@ def voz_salvar() -> Response:
         auditar("voz_travar_gerentes", valor=int(corpo["travar_gerentes"]), conta=_conta_auditoria())
     # só quantos campos (+ o volume do aviso, um número sem texto de ninguém)
     auditar("voz_salvar", campos=len(corpo), conta=_conta_auditoria(),
-            **{c: corpo[c] for c in CAMPOS_VOLUME_LOJA if c in corpo},
+            **{c: corpo[c] for c in (*CAMPOS_VOLUME_LOJA, *CAMPOS_EQ) if c in corpo},   # só números (v2.8.13: + equalização)
             **({"limitador": "on" if corpo["limitador"] else "off"} if "limitador" in corpo else {}))   # v2.8.8: só on|off
     return _resposta_voz_loja()
 
@@ -7930,7 +7955,7 @@ def _anunciar(texto: str, modo: str, voz_online: str, velocidade: int,
                 volume_aviso, volume_voz = loja["aviso_volume"], loja["voz_volume"]
                 fala = caminho
                 if loja["limitador"]:   # v2.8.8: decodifica e limita ANTES de abaixar a música; falha = o mp3 original toca
-                    limitado = _limitar_fala_mp3(caminho, _ler_pcm_legado)
+                    limitado = _limitar_fala_mp3(caminho, _ler_pcm_legado, _eq_da_loja(loja))
                     fala = limitado or caminho
                 arquivo_aviso = _preparar_aviso(aviso, volume=volume_aviso)   # antes de abaixar a música
                 arquivo_fim = _preparar_aviso(aviso, fim=True, volume=volume_aviso)
@@ -7949,7 +7974,7 @@ def _anunciar(texto: str, modo: str, voz_online: str, velocidade: int,
     volume_aviso, volume_voz = loja["aviso_volume"], loja["voz_volume"]
     # v2.8.8: com o limitador ligado a fala offline vira WAV (sintetizado e limitado ANTES de abaixar a música) e toca pelo
     # mixer, INTERROMPÍVEL. Sem WAV (síntese falhou, nada tocou) ou com o limitador desligado: o SAPI fala direto, como sempre.
-    fala_wav = _preparar_fala_offline_limitada(texto, voz_id) if loja["limitador"] else None
+    fala_wav = _preparar_fala_offline_limitada(texto, voz_id, _eq_da_loja(loja)) if loja["limitador"] else None
     try:
         arquivo_aviso = _preparar_aviso(aviso, volume=volume_aviso)
         arquivo_fim = _preparar_aviso(aviso, fim=True, volume=volume_aviso)
@@ -8433,11 +8458,11 @@ def _anunciar_na_saida(texto: str, modo: str, voz_online: str, velocidade: int,
         if loja["limitador"]:   # v2.8.8: ANTES de medir (a duração é a do WAV processado); falha = a fala original toca
             if era_mp3:
                 original = caminho
-                caminho = _limitar_fala_mp3(original, SOM.motor.ler_pcm) or original
+                caminho = _limitar_fala_mp3(original, SOM.motor.ler_pcm, _eq_da_loja(loja)) or original
                 if caminho is not original:
                     apagar_audio(original)   # o mp3 já foi decodificado; só o WAV limitado segue (apagado no finally)
             else:
-                _limitar_fala_wav(caminho)
+                _limitar_fala_wav(caminho, _eq_da_loja(loja))
         arquivo_aviso = _preparar_aviso(aviso, volume=volume_aviso)
         arquivo_fim = _preparar_aviso(aviso, fim=True, volume=volume_aviso)   # v2.8: só em AVISOS_COM_FIM (senão None)
         tocar = [p for p in (arquivo_aviso, caminho, arquivo_fim) if p is not None]

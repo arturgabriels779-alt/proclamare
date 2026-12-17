@@ -2607,6 +2607,17 @@ dialog.dialog--wide { scroll-padding-bottom: 120px; }
   .bento-col--music { grid-column: 8 / span 5; }
 }
 
+/* ---- Painel "Equalização da voz" (v2.8.13, só ADM): 4ª aba no celular; no computador, abaixo da Programação ---- */
+.bento-col--eq > .tile { flex: 1 1 auto; }
+.vol-bloco > .vol-aviso,
+.vol-bloco > .actions { grid-column: 1 / -1; margin: 0; }
+@media (min-width: 768px) {
+  .bento-col--eq { grid-column: 1; grid-row: 3; }
+}
+@media (min-width: 1024px) {
+  .bento-col--eq { grid-column: 1 / span 7; }
+}
+
 /* ponto "tocando agora" na aba Horários (celular): só opacity */
 .tabbar__tab { position: relative; }
 .tabbar__dot {

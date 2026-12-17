@@ -553,6 +553,47 @@
       </div>
     </section>
 
+    <!-- ===================== COLUNA: EQUALIZAÇÃO DA VOZ (v2.8.13) =====================
+         Só o ADM (capacidade voz_volume). Grave/médio/agudo/reforço da VOZ (anúncios, mensagens, agendados, teste das
+         caixas; não a música). Grava em /api/voz (eq_grave, eq_medio, eq_agudo, eq_reforco). No celular é a 4ª aba. -->
+    <section class="panel bento-col bento-col--eq" id="panel-eq" aria-labelledby="title-eq" data-active="false" data-perm="voz_volume">
+      <div class="tile tile--eq" id="tile-eq">
+        <div class="tile__head">
+          <div class="tile__heading">
+            <div class="lib__titlerow">
+              <svg class="icon tile__icon" aria-hidden="true"><use href="#i-sliders"/></svg>
+              <h2 class="tile__title" id="title-eq">Equalização da voz</h2>
+            </div>
+            <p class="tile__caption" id="eq-explica">Grave deixa a voz mais encorpada; Médio, mais presente; Agudo, mais nítida; Reforço deixa tudo mais alto.</p>
+          </div>
+        </div>
+        <div class="vol-bloco" role="group" aria-labelledby="title-eq">
+        <div class="field" id="eq-grave-field">
+          <label class="label label--split" for="eq-grave-range">Grave <output class="label__value" id="eq-grave-value" for="eq-grave-range">0 dB</output></label>
+          <input type="range" id="eq-grave-range" class="range" min="-12" max="12" step="1" value="0" aria-describedby="eq-explica eq-protecao eq-limitador-off" disabled>
+        </div>
+        <div class="field" id="eq-medio-field">
+          <label class="label label--split" for="eq-medio-range">Médio <output class="label__value" id="eq-medio-value" for="eq-medio-range">0 dB</output></label>
+          <input type="range" id="eq-medio-range" class="range" min="-12" max="12" step="1" value="0" aria-describedby="eq-explica eq-protecao eq-limitador-off" disabled>
+        </div>
+        <div class="field" id="eq-agudo-field">
+          <label class="label label--split" for="eq-agudo-range">Agudo <output class="label__value" id="eq-agudo-value" for="eq-agudo-range">0 dB</output></label>
+          <input type="range" id="eq-agudo-range" class="range" min="-12" max="12" step="1" value="0" aria-describedby="eq-explica eq-protecao eq-limitador-off" disabled>
+        </div>
+        <div class="field" id="eq-reforco-field">
+          <label class="label label--split" for="eq-reforco-range">Reforço <output class="label__value" id="eq-reforco-value" for="eq-reforco-range">0 dB</output></label>
+          <input type="range" id="eq-reforco-range" class="range" min="0" max="12" step="1" value="0" aria-describedby="eq-explica eq-protecao eq-limitador-off" disabled>
+        </div>
+          <p class="vol-aviso vol-aviso--atencao" id="eq-limitador-off" aria-live="polite" hidden>A equalização só funciona com o limitador ligado.</p>
+          <p class="hint" id="eq-protecao">A proteção dos amplificadores continua: mesmo com o reforço no máximo, a voz não passa do limite de segurança.</p>
+          <p class="hint" id="eq-dica">Para ouvir o resultado, use o Teste das caixas ou faça um anúncio.</p>
+          <div class="actions">
+            <button type="button" class="btn btn--ghost" id="btn-eq-reset" disabled>Restaurar padrão</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- ======================= COLUNA: MÚSICA ======================== -->
     <!-- data-perm-manter: sem "musica" o painel sai de vista mas CONTINUA renderizado (o player do YouTube da aba
          Tocador da loja não pode ir para display:none no PC das caixas). -->
@@ -1039,6 +1080,10 @@
     <svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg>
     <span>Horários</span>
     <span class="tabbar__dot" id="tab-prog-dot" aria-hidden="true" hidden></span>
+  </button>
+  <button type="button" class="tabbar__tab" id="tab-eq" role="tab" aria-controls="panel-eq" aria-selected="false" data-value="eq" data-perm="voz_volume">
+    <svg class="icon" aria-hidden="true"><use href="#i-sliders"/></svg>
+    <span>Equalização</span>
   </button>
 </div>
 
