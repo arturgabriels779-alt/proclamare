@@ -279,11 +279,41 @@ class GitHubFalso:
         return any("/zip/refs/tags/" in p for p, _ in self.pedidos)
 
 
+def rodar_funcoes_do_bat(pasta: Path, codigo_ps: str) -> tuple[int, str]:
+    """Roda SÓ as funções do .bat (texto acima de "==== FLUXO PRINCIPAL") + `codigo_ps` num .ps1 em `pasta`."""
+    texto = BAT.read_bytes().decode("utf-8")
+    inicio = texto.index("\n#PROCLAMARE-POWERSHELL") + 1
+    fim = texto.index("# ==== FLUXO PRINCIPAL")
+    ps1 = pasta / f"funcoes-{time.monotonic_ns()}.ps1"
+    ps1.write_bytes(b"\xef\xbb\xbf" + (texto[inicio:fim] + "\r\n" + codigo_ps + "\r\n").encode("utf-8"))
+    ambiente = {k: v for k, v in os.environ.items() if not k.upper().startswith(("PROCLAMARE_", "ANUNCIADOR_"))}
+    r = subprocess.run([str(POWERSHELL), "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", str(ps1)],
+                       capture_output=True, timeout=60, stdin=subprocess.DEVNULL, env=ambiente, cwd=str(pasta))
+    return r.returncode, r.stdout.decode("utf-8", "replace") + r.stderr.decode("utf-8", "replace")
+
+
+MOTIVO_PULO_ELEVADO = ("esta máquina roda como administrador com o UAC ligado (como o CI do GitHub): o atualizador "
+                       "recusa rodar assim de propósito; test_elevado_com_uac_recusa_e_nao_mexe_em_nada cobre esse caso")
+
+
+def atualizador_recusaria_por_elevacao(pasta: Path) -> bool:
+    """Pergunta às PRÓPRIAS funções do .bat se ele recusaria rodar aqui (elevado + UAC ligado).
+
+    Qualquer falha na pergunta = False: os testes do fluxo rodam e mostram o erro real, nunca são pulados à toa.
+    """
+    try:
+        codigo_saida, saida = rodar_funcoes_do_bat(pasta, "'recusa=' + (Deve-Recusar-Elevado (Esta-Elevado) (Uac-Ligado))")
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return codigo_saida == 0 and "recusa=True" in saida
+
+
 @unittest.skipUnless(sys.platform == "win32", "o atualizador é só para Windows")
 @unittest.skipUnless(POWERSHELL.is_file(), "Windows PowerShell 5.1 não encontrado")
 class TesteAtualizador(unittest.TestCase):
     venv_base: Path
     _tmp_classe: Path
+    recusa_por_elevacao: bool = False
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -295,6 +325,7 @@ class TesteAtualizador(unittest.TestCase):
                            capture_output=True, timeout=120, stdin=subprocess.DEVNULL)
         if r.returncode != 0 or not (cls.venv_base / "Scripts" / "pythonw.exe").is_file():
             raise unittest.SkipTest("não consegui criar um venv de teste: " + r.stderr.decode(errors="replace")[-300:])
+        cls.recusa_por_elevacao = atualizador_recusaria_por_elevacao(cls._tmp_classe)
 
     @classmethod
     def tearDownClass(cls) -> None:
@@ -337,7 +368,9 @@ class TesteAtualizador(unittest.TestCase):
         return pasta
 
     def rodar(self, pasta: Path, *args: str, bat: Path | None = None, extra_env: dict | None = None,
-              token: bool = True) -> subprocess.CompletedProcess:
+              token: bool = True, esperar_recusa_elevado: bool = False) -> subprocess.CompletedProcess:
+        if self.recusa_por_elevacao and not esperar_recusa_elevado:
+            self.skipTest(MOTIVO_PULO_ELEVADO)
         bat = bat or (pasta / BAT.name)
         if self.github and token and (pasta / "logs").is_dir():
             # N1: o GitHub falso só vale com o arquivo-sinal dentro da pasta de instalação.
@@ -369,16 +402,8 @@ class TesteAtualizador(unittest.TestCase):
 
     def funcoes(self, codigo_ps: str) -> str:
         """Roda SÓ as funções do .bat (texto acima de "==== FLUXO PRINCIPAL") + `codigo_ps`; devolve a saída."""
-        texto = BAT.read_bytes().decode("utf-8")
-        inicio = texto.index("\n#PROCLAMARE-POWERSHELL") + 1
-        fim = texto.index("# ==== FLUXO PRINCIPAL")
-        ps1 = self.tmp / f"funcoes-{time.monotonic_ns()}.ps1"
-        ps1.write_bytes(b"\xef\xbb\xbf" + (texto[inicio:fim] + "\r\n" + codigo_ps + "\r\n").encode("utf-8"))
-        ambiente = {k: v for k, v in os.environ.items() if not k.upper().startswith(("PROCLAMARE_", "ANUNCIADOR_"))}
-        r = subprocess.run([str(POWERSHELL), "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", str(ps1)],
-                           capture_output=True, timeout=60, stdin=subprocess.DEVNULL, env=ambiente, cwd=str(self.tmp))
-        saida = r.stdout.decode("utf-8", "replace") + r.stderr.decode("utf-8", "replace")
-        self.assertEqual(r.returncode, 0, saida)
+        codigo_saida, saida = rodar_funcoes_do_bat(self.tmp, codigo_ps)
+        self.assertEqual(codigo_saida, 0, saida)
         return saida
 
     def assert_dados_intactos(self, pasta: Path) -> None:
@@ -397,6 +422,21 @@ class TesteAtualizador(unittest.TestCase):
 
     def sem_backups(self, foto_: dict[str, str]) -> dict[str, str]:
         return {k: v for k, v in foto_.items() if not k.startswith("backups/")}
+
+    # ---- máquina de administrador com UAC ligado (CI do GitHub) ---------------------------------------
+    def test_elevado_com_uac_recusa_e_nao_mexe_em_nada(self) -> None:
+        """RT-L3 no fluxo inteiro: elevado com o UAC ligado = recusa (código 2) antes de tocar em qualquer arquivo."""
+        if not self.recusa_por_elevacao:
+            self.skipTest("só roda numa máquina de administrador com o UAC ligado (como o CI do GitHub)")
+        pasta = self.instalacao("2.7.1")
+        fazer_zip(pasta / "proclamare-2.8.zip", codigo("2.8"))
+        antes = foto(pasta)
+        r = self.rodar(pasta, "-SemReiniciar", "-SemRede", esperar_recusa_elevado=True)
+        self.assertEqual(r.returncode, 2, r.texto)
+        self.assertIn("O atualizador NÃO precisa de administrador", r.texto)
+        self.assertIn("Nada foi alterado.", r.texto)
+        self.assert_nada_mudou(pasta, antes)
+        self.assert_dados_intactos(pasta)
 
     # ---- fluxo normal --------------------------------------------------------------------------------
     def test_atualiza_o_codigo_e_mantem_os_dados_byte_a_byte(self) -> None:
