@@ -224,7 +224,7 @@ class TesteRevisao(BaseRemotos):
         self.assertEqual([x["nome"] for x in server.listas_ler()["spotify"]], ["Do dono"])
         titulos = [m["titulo"] for m in self.c.get("/api/mensagens").get_json()["mensagens"]]
         self.assertNotIn("Do celular", titulos)
-        self.assertEqual(len(titulos), 6)                                    # as de fábrica ficam
+        self.assertEqual(len(titulos), len(server.MENSAGENS_DE_FABRICA))     # as de fábrica ficam
         self.assertEqual(self.inventario()["pendentes"]["total"], 1)         # só o horário (desativado) segue pendente
 
     def test_remover_todas_as_mensagens_remotas_de_uma_lista_so_remota_volta_a_fabrica(self) -> None:
@@ -400,8 +400,9 @@ class TesteApagaveisERemovidos(BaseRemotos):
         msgs = self.c.get("/api/mensagens").get_json()
         self.assertEqual(self.remoto("post", "/api/mensagens", json={"versao": msgs["versao"], "mensagens": []}).status_code, 200)
         inv = self.inventario()
-        self.assertEqual(inv["removidos"], {"horarios": 1, "listas": 1, "atalhos": 1, "mensagens": 6})
-        self.assertEqual(inv["pendentes"]["removidos_pela_rede"], 9)
+        self.assertEqual(inv["removidos"], {"horarios": 1, "listas": 1, "atalhos": 1,
+                                           "mensagens": len(server.MENSAGENS_DE_FABRICA)})
+        self.assertEqual(inv["pendentes"]["removidos_pela_rede"], 3 + len(server.MENSAGENS_DE_FABRICA))
         self.assertEqual(inv["pendentes"]["total"], 0)                        # informativo: fora do total
         bruto = json.dumps(server.load_config().get("removidos_remotos"))
         self.assertNotIn("A", bruto.replace("listas", ""))                    # só contagens, nada de nome

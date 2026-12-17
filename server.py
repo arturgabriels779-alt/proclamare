@@ -1,5 +1,5 @@
 """
-Proclamare — servidor local (v2.8.10 "Teste das caixas em loop; trava da sineta em 30%"; v2.8.9 "Vozes Seraphina e Remy; Antônio saiu"; v2.8.8 "Limitador da voz"; v2.8.7 "Segurança do som"; v2.8.6 "Sinetas suaves"; v2.8.5 "Volume da voz"; v2.8.4 "Volume do aviso"; v2.8.3 "Atualizador: ignora ZIP antigo"; v2.8.2 "Nome das músicas = nome do arquivo"; v2.8.1 "Aviso Avião (ding-dong)"; v2.8 "Aviso sonoro, contas e perfis"; v2.7.1 "Segurança"; v2.7 "Salvar playlists"; v2.6 "Listas" e "Programação"; v2.5 "Mensagens e Desligar"; base v2.4.2 "Spotify", v2.4.1 "tempo da música", v2.4 "Minhas músicas", v2.3 saídas de som, v2.2.1 e v2.2 com PIN)
+Proclamare — servidor local (v2.8.11 "Mensagens prontas em mineirês leve"; v2.8.10 "Teste das caixas em loop; trava da sineta em 30%"; v2.8.9 "Vozes Seraphina e Remy; Antônio saiu"; v2.8.8 "Limitador da voz"; v2.8.7 "Segurança do som"; v2.8.6 "Sinetas suaves"; v2.8.5 "Volume da voz"; v2.8.4 "Volume do aviso"; v2.8.3 "Atualizador: ignora ZIP antigo"; v2.8.2 "Nome das músicas = nome do arquivo"; v2.8.1 "Aviso Avião (ding-dong)"; v2.8 "Aviso sonoro, contas e perfis"; v2.7.1 "Segurança"; v2.7 "Salvar playlists"; v2.6 "Listas" e "Programação"; v2.5 "Mensagens e Desligar"; base v2.4.2 "Spotify", v2.4.1 "tempo da música", v2.4 "Minhas músicas", v2.3 saídas de som, v2.2.1 e v2.2 com PIN)
 =========================================================================
 Backend Flask que roda no computador ligado ao amplificador/caixas de som
 da loja. Serve a interface (static/) e cuida de três coisas:
@@ -1004,7 +1004,7 @@ Contrato v2.5 (Mensagens prontas editáveis + Desligar pelo painel)
   PIN (PC local é livre), com 415 (não JSON) e 403 (Origin de outro host) como as demais.
   * Mensagens prontas (os botões de atalho do painel). Ficam no config.json (chave "mensagens", lista
     de {id, titulo, texto}) com um contador "mensagens_versao"; sem a chave vale a lista de FÁBRICA
-    (6 mensagens, constante MENSAGENS_DE_FABRICA, ids "fab-1".."fab-6"). Gravação atômica sob o lock
+    (7 mensagens, constante MENSAGENS_DE_FABRICA, ids "fab-1".."fab-7"; v2.8.11: em "mineirês leve"). Gravação atômica sob o lock
     do config (as outras chaves ficam intactas).
   * GET  /api/mensagens -> {ok, versao:int, de_fabrica:bool, mensagens:[{id, titulo, texto}]}.
   * POST /api/mensagens {"versao":int, "mensagens":[{"id"?, "titulo", "texto"}]} substitui a lista
@@ -9014,22 +9014,24 @@ RE_MENSAGEM_ID = re.compile(r"[A-Za-z0-9_-]{1,32}")
 _MENSAGEM_CHAVES = frozenset({"id", "titulo", "texto"})
 MSG_VERSAO_MUDOU = "Outro aparelho mudou as mensagens. Recarregue para ver a versão atual."
 
-# Lista de fábrica (os atalhos que o painel sempre teve). Ids fixos, para o cliente reconhecê-los.
+# Lista de fábrica (os atalhos do painel). Ids fixos, para o cliente reconhecê-los.
+# v2.8.11 (decisão do Artur, aprovada pela equipe): textos em "mineirês leve" (escritos como se fala em
+# Minas: tá, pra, procês, brigada, viu?), lidos pela voz da loja de sempre, sem mudar velocidade nem tom.
 MENSAGENS_DE_FABRICA: tuple[dict[str, str], ...] = (
     {"id": "fab-1", "titulo": "Farol aceso",
-     "texto": "Atenção, o proprietário de um veículo deixou os faróis acesos no estacionamento. "
-              "Por favor, verifique o seu carro."},
+     "texto": "Atenção, pessoal! Tem um carro com os faróis acesos lá no estacionamento. Dá uma olhadinha no seu carro, por favor, viu?"},
     {"id": "fab-2", "titulo": "Caixa rápido",
-     "texto": "Atenção clientes, o caixa rápido está disponível para compras de até dez itens."},
+     "texto": "Atenção, pessoal! O caixa rápido tá liberado pra compras de até dez itens. Aproveita, viu?"},
     {"id": "fab-3", "titulo": "Chamado a colaborador",
-     "texto": "Solicitamos a presença de um colaborador no setor de frios, por favor."},
+     "texto": "Atenção! Um colaborador pode dar um pulinho no setor de frios, por favor? Brigada!"},
     {"id": "fab-4", "titulo": "Loja fecha em 15 min",
-     "texto": "Prezados clientes, informamos que a loja encerra suas atividades em quinze minutos."},
+     "texto": "Atenção, pessoal! A loja fecha daqui a quinze minutinhos. Brigada pela preferência, e até a próxima, viu?"},
     {"id": "fab-5", "titulo": "Criança no balcão",
-     "texto": "Atenção, temos uma criança aguardando no balcão de atendimento. "
-              "Por favor, dirija-se até lá."},
+     "texto": "Atenção, pessoal! Tem uma criança esperando no balcão de atendimento. Se for sua, dá um pulinho lá, por favor, viu?"},
     {"id": "fab-6", "titulo": "Teste de som",
-     "texto": "Teste, um, dois, três. Este é um teste do sistema de som da loja."},
+     "texto": "Teste, um, dois, três. Isso aqui é um teste do som da loja, viu?"},
+    {"id": "fab-7", "titulo": "Oferta especial",
+     "texto": "Atenção, pessoal! Hoje tem oferta especial no açougue e no hortifrúti. Aproveita, viu? Brigada pela preferência, e um ótimo dia procês."},
 )
 
 

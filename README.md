@@ -34,7 +34,7 @@ de fundo **abaixa sozinha** durante o anúncio e volta ao volume normal no final
 - **Velocidade ajustável** da fala (−50% a +50%).
 - **Aviso sonoro antes do anúncio**, como nos aeroportos e supermercados: *Microfone* (o padrão, com sineta no início e no fim), *Avião (ding-dong, início e fim)*, *Aeroporto*, *Supermercado* (início e fim), *Ding-dong (2 vezes)* ou nenhum, com botão **Ouvir** para escutar nas caixas. O som é criado pelo próprio Proclamare (sem direitos autorais).
 - **Voz da loja:** motor, voz, velocidade e aviso valem para todos os aparelhos (escolheu no celular, muda no computador da loja também).
-- **Mensagens prontas** com um clique — e **editáveis**: troque, apague, reordene e crie as da sua loja (até 24; vêm 6 de exemplo, como farol aceso, caixa rápido e loja fechando, e dá para restaurá-las).
+- **Mensagens prontas** com um clique — e **editáveis**: troque, apague, reordene e crie as da sua loja (até 24; vêm 7 de exemplo, como farol aceso, caixa rápido, loja fechando e oferta especial, escritas em "mineirês leve" desde a v2.8.11 — "tá liberado", "brigada", "viu?" —, e dá para restaurá-las).
 - **Histórico** dos anúncios do dia, com um toque para repetir.
 - Atalho **Ctrl + Enter** para anunciar e **botão de teste** para conferir as caixas (e, para o administrador, o **teste das caixas em loop**).
 - Proteção contra atropelo: um segundo anúncio não toca por cima do que já está no ar.

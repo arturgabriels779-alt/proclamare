@@ -88,10 +88,11 @@ class TesteFabricaEGet(Base):
         d = self.get()
         self.assertTrue(d["ok"])
         self.assertEqual((d["versao"], d["de_fabrica"]), (0, True))
-        self.assertEqual([m["id"] for m in d["mensagens"]], [f"fab-{i}" for i in range(1, 7)])
+        self.assertEqual([m["id"] for m in d["mensagens"]], [f"fab-{i}" for i in range(1, 8)])
         self.assertEqual([m["titulo"] for m in d["mensagens"]],
                          ["Farol aceso", "Caixa rápido", "Chamado a colaborador",
-                          "Loja fecha em 15 min", "Criança no balcão", "Teste de som"])
+                          "Loja fecha em 15 min", "Criança no balcão", "Teste de som",
+                          "Oferta especial"])
         for m in d["mensagens"]:
             self.assertEqual(set(m), {"id", "titulo", "texto"})
         self.assertEqual(set(d), {"ok", "versao", "de_fabrica", "mensagens"})
@@ -128,7 +129,7 @@ class TesteFabricaEGet(Base):
         self.gravar_config({"mensagens": "lixo"})
         d = self.get()
         self.assertTrue(d["de_fabrica"])
-        self.assertEqual(len(d["mensagens"]), 6)
+        self.assertEqual(len(d["mensagens"]), len(server.MENSAGENS_DE_FABRICA))
         self.gravar_config({"mensagens_versao": "x", "mensagens": [
             {"id": "ok1", "titulo": "Bom", "texto": "Texto"},
             {"id": "ok1", "titulo": "Repetido", "texto": "Texto"},
@@ -408,7 +409,7 @@ class TesteVersaoERestaurar(Base):
         self.assertEqual(r.status_code, 200)
         d = r.get_json()
         self.assertEqual((d["ok"], d["de_fabrica"], d["versao"]), (True, True, 2))
-        self.assertEqual(len(d["mensagens"]), 6)
+        self.assertEqual(len(d["mensagens"]), len(server.MENSAGENS_DE_FABRICA))
         self.assertEqual(d["mensagens"][0]["id"], "fab-1")
         self.assertEqual(self.get(), d)
         disco = self.config_no_disco()

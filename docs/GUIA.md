@@ -494,7 +494,7 @@ trocar, apagar e criar os que a sua loja usa de verdade.
 4. Toque em **Salvar mensagens**. Os botões do painel mudam na hora e, nos outros
    aparelhos, em até 1 minuto. **Cancelar** descarta o que foi digitado (o painel pergunta antes,
    se você mudou alguma coisa).
-5. **Restaurar mensagens de fábrica** devolve as 6 mensagens originais do
+5. **Restaurar mensagens de fábrica** devolve as 7 mensagens originais do
    Proclamare (pede confirmação e vale na hora, sem precisar salvar). O botão
    só aparece depois que você mudou alguma coisa.
 
