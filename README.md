@@ -26,6 +26,23 @@ de fundo **abaixa sozinha** durante o anúncio e volta ao volume normal no final
   <img src="docs/screenshots/painel-escuro.png" alt="Painel do Proclamare no tema escuro" width="49%">
 </p>
 
+## 🆕 Novidades
+
+**v2.8.14 — Limite de segurança com confirmação**
+- O antigo "Limitador da voz" agora se chama **Limite de segurança** (*Voz da loja > Volumes*, só o administrador).
+- Ele **sempre começa ligado** e volta ligado sozinho quando o Proclamare reinicia.
+- Para tirar o limite aparece um aviso explicando o risco (distorção e dano aos amplificadores); ele só sai no botão
+  **Sim, tirar o limite**. Enquanto estiver desligado, o painel mostra um aviso vermelho.
+
+**v2.8.13 — Equalização da voz**
+- Aba **Equalização**, só para o administrador: **Grave**, **Médio** e **Agudo** (−12 a +12 dB) e **Reforço**
+  (0 a +12 dB) para deixar a voz dos anúncios mais encorpada, nítida ou alta. **Restaurar padrão** volta tudo a 0.
+- Com o limite de segurança ligado, a voz nunca passa do teto de −6 dB, mesmo com o reforço no máximo.
+
+**v2.8.12 — Aviso de caixa desconectada**
+- Se **nenhuma caixa de som estiver conectada** ao computador (cabo solto ou no conector errado), o administrador e o
+  gerente veem um aviso vermelho com o passo a passo para resolver. Antes a música "tocava" sem sair som e ninguém sabia.
+
 ## ✨ O que ele faz
 
 ### 📢 Anúncios de voz
@@ -46,21 +63,23 @@ de fundo **abaixa sozinha** durante o anúncio e volta ao volume normal no final
 - **Listas e programação de horários:** crie listas de músicas no painel e marque a hora para tocar um áudio da pasta (ex.: a Ave Maria às 18:00), uma lista (ex.: "Manhã calma" de segunda a sexta às 8:00) ou um anúncio de texto — todo dia, em dias da semana ou numa data. No horário a música que estiver tocando (aba Tocador e Spotify) é **pausada e volta de onde parou**; áudio (MP3, OGG, WAV ou FLAC, até 10 min) e anúncio tocam mesmo com o navegador fechado; a lista precisa da aba "Tocador da loja" aberta. No painel: seção **Listas** em *Minhas músicas* (Nova lista, Tocar, Embaralhar, Editar, "＋ Lista" em cada música) e bloco **Programação** (aba **Horários** no celular), que substitui o Agendador do Windows. Passo a passo no `docs/GUIA.md` (seções 4b e 4c).
 - **Abaixa a música automaticamente** durante cada anúncio (Spotify, YouTube e Minhas músicas) e restaura o volume no final.
 
-### 🔊 Segurança do som (v2.8.4-v2.8.10)
+### 🔊 Segurança do som (v2.8.4-v2.8.14)
 Recomendações preventivas, para dar mais segurança e vida útil às caixas e aos amplificadores:
-- **Limitador da voz (v2.8.8):** corta os agudos fortes (acima de 6 kHz) e segura os picos da fala em −6 dB, sem
-  baixar o volume da voz. Vale para todo anúncio (digitado, Mensagens prontas, Programação e "Testar caixas"). **Vem
-  ligado**; só o administrador liga e desliga, em *Voz da loja*. **v2.8.14, limite de segurança:** o administrador pode tirar o limite, mas
-  o painel pede uma segunda confirmação (o aviso explica o risco: distorção e dano aos amplificadores e tweeters). O limite **volta ligado
-  sempre que o Proclamare é reiniciado** (não fica gravado). Sem o limite, a fala só passa pela equalização (se houver) e não tem teto de volume. Se alguma fala não puder ser processada, o painel do
-  administrador avisa quantas foram no dia.
-- **Equalização da voz (v2.8.13):** só o administrador, em *Voz da loja*: grave, médio, agudo (−12 a +12 dB) e um
-  "reforço" de volume (0 a +12 dB) para a fala dos anúncios, com o teto de −6 dB do limitador (com o limite de
-  segurança desligado a equalização continua valendo, mas sem o teto; música e sinetas não mudam).
+- **Limite de segurança da voz (v2.8.8; com confirmação desde a v2.8.14):** corta os agudos fortes (acima de 6 kHz)
+  e segura os picos da fala em −6 dB, sem baixar o volume da voz. Vale para todo anúncio (digitado, Mensagens prontas,
+  Programação e "Testar caixas"). **Sempre começa ligado** e volta ligado sozinho quando o Proclamare reinicia (não
+  fica gravado). Só o administrador pode tirá-lo, em *Voz da loja > Volumes*: o painel mostra um aviso com o risco
+  (distorção e dano aos amplificadores e tweeters) e o limite só sai no botão **Sim, tirar o limite**; enquanto ele
+  estiver desligado aparece um aviso vermelho. Sem o limite, a fala só passa pela equalização (se houver) e não tem
+  teto de volume. Se alguma fala não puder ser processada, o painel do administrador avisa quantas foram no dia.
+- **Equalização da voz (v2.8.13):** só o administrador, na aba **Equalização**: grave, médio, agudo (−12 a +12 dB) e
+  um "reforço" de volume (0 a +12 dB) para a fala dos anúncios. Com o limite de segurança ligado, a voz nunca passa do
+  teto de −6 dB; sem ele, a equalização continua valendo, mas sem o teto. Comece com ajustes pequenos (+2 a +4): o
+  Agudo acima de +6 deixa a voz estridente. Música e sinetas não mudam.
 - **Volumes separados (v2.8.4-v2.8.7):** volume do aviso sonoro, da voz e dos áudios agendados, só para o
   administrador. Começam em 30% (aviso) e 50% (voz e áudios agendados); a música do Tocador começa em 50%.
 - **Teste das caixas em loop (v2.8.10):** só o administrador escolhe uma Mensagem pronta e ela toca repetidamente
-  (sineta → fala → sineta do fim → pausa de 3 s), com a voz, o aviso, os volumes e o limitador da loja, para ouvir o
+  (sineta → fala → sineta do fim → pausa de 3 s), com a voz, o aviso, os volumes, a equalização e o limite de segurança da loja, para ouvir o
   efeito de cada ajuste. Para pelo botão **Parar** (só o administrador), pelo **Desligar** do PC das caixas ou
   sozinho depois de 1 h 30 (no máximo 3 h de teste por dia, somando todos os loops); enquanto toca, anúncios,
   horários e play de música ficam bloqueados (os outros perfis veem que está tocando).
@@ -75,7 +94,7 @@ Recomendações preventivas, para dar mais segurança e vida útil às caixas e 
 - **Spotify vigiado (v2.8.7):** se alguém subir o volume direto no aplicativo do Spotify acima do limite, o
   Proclamare baixa sozinho, mesmo com o painel fechado.
 - **Entrada suave (v2.8.7):** os sons do Proclamare começam com uma subida curta, sem "estalo" (a voz do Windows só
-  com o limitador ligado).
+  com o limite de segurança ligado).
 - O Proclamare **nunca mexe** no volume do Windows nem no ganho da mesa e dos amplificadores.
 - Volumes recomendados, **sons não recomendados** (bass boosted, tons de teste, sirenes, áudios estourados…) e como
   regular o ganho: [docs/SEGURANCA-DO-SOM.md](docs/SEGURANCA-DO-SOM.md).
