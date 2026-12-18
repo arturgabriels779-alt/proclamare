@@ -1,5 +1,5 @@
 """
-Proclamare — servidor local (v2.8.13 "Equalização da voz (só ADM)"; v2.8.12 "Aviso: nenhuma caixa de som conectada"; v2.8.11 "Mensagens prontas em mineirês leve"; v2.8.10 "Teste das caixas em loop; trava da sineta em 30%"; v2.8.9 "Vozes Seraphina e Remy; Antônio saiu"; v2.8.8 "Limitador da voz"; v2.8.7 "Segurança do som"; v2.8.6 "Sinetas suaves"; v2.8.5 "Volume da voz"; v2.8.4 "Volume do aviso"; v2.8.3 "Atualizador: ignora ZIP antigo"; v2.8.2 "Nome das músicas = nome do arquivo"; v2.8.1 "Aviso Avião (ding-dong)"; v2.8 "Aviso sonoro, contas e perfis"; v2.7.1 "Segurança"; v2.7 "Salvar playlists"; v2.6 "Listas" e "Programação"; v2.5 "Mensagens e Desligar"; base v2.4.2 "Spotify", v2.4.1 "tempo da música", v2.4 "Minhas músicas", v2.3 saídas de som, v2.2.1 e v2.2 com PIN)
+Proclamare — servidor local (v2.8.14 "Limite de segurança com confirmação"; v2.8.13 "Equalização da voz (só ADM)"; v2.8.12 "Aviso: nenhuma caixa de som conectada"; v2.8.11 "Mensagens prontas em mineirês leve"; v2.8.10 "Teste das caixas em loop; trava da sineta em 30%"; v2.8.9 "Vozes Seraphina e Remy; Antônio saiu"; v2.8.8 "Limitador da voz"; v2.8.7 "Segurança do som"; v2.8.6 "Sinetas suaves"; v2.8.5 "Volume da voz"; v2.8.4 "Volume do aviso"; v2.8.3 "Atualizador: ignora ZIP antigo"; v2.8.2 "Nome das músicas = nome do arquivo"; v2.8.1 "Aviso Avião (ding-dong)"; v2.8 "Aviso sonoro, contas e perfis"; v2.7.1 "Segurança"; v2.7 "Salvar playlists"; v2.6 "Listas" e "Programação"; v2.5 "Mensagens e Desligar"; base v2.4.2 "Spotify", v2.4.1 "tempo da música", v2.4 "Minhas músicas", v2.3 saídas de som, v2.2.1 e v2.2 com PIN)
 =========================================================================
 Backend Flask que roda no computador ligado ao amplificador/caixas de som
 da loja. Serve a interface (static/) e cuida de três coisas:
@@ -447,9 +447,25 @@ Contrato v2.8.10 (Teste das caixas em loop)
   tests/test_voz_travar_gerentes.py.
   Testes: tests/test_teste_caixas.py.
 
+Contrato v2.8.14 (Limite de segurança com confirmação; PEDIDO EXPLÍCITO do Artur, 18/12/2026)
+------------------------------------------------------------------
+  O "limitador" da v2.8.8 passou a ser o LIMITE DE SEGURANÇA e deixou de ser persistido: vive em MEMÓRIA do servidor (com lock) e COMEÇA
+  SEMPRE LIGADO a cada início do Proclamare. `voz_loja()` e GET/POST /api/voz devolvem `voz_loja.limitador` com o valor da memória. Um
+  `limitador` gravado no config.json por versão antiga é IGNORADO (vale true; o config não é reescrito só por isso) e o servidor
+  nunca mais grava a chave. POST /api/voz: religar (`"limitador": true`) não pede confirmação; DESLIGAR (`"limitador": false`) exige
+  `"confirmar_sem_limite": true` (bool exato) NO MESMO corpo: sem isso, 400 `{"erro":"confirmacao_necessaria","campo":"limitador"}` e
+  NADA muda (nem os outros campos: tudo ou nada). `confirmar_sem_limite` só vale junto com `limitador: false` (sozinho, ou com
+  `limitador: true`, ou não bool = 400 com "campo":"confirmar_sem_limite"); nunca é gravado. Capacidade `voz_volume` (só ADM), mesma
+  ordem 400 -> 429 -> 403 (a confirmação faz parte da validação). Auditoria: `limite_seguranca_desligado` / `limite_seguranca_religado`
+  (só quando o estado muda; sem dado sensível). DSP: ligado = como na v2.8.8/v2.8.13 (EQ -> passa-baixa 6 kHz -> limitador de pico 0,5).
+  DESLIGADO: EQ neutra = a fala ORIGINAL toca (sem decodificar); EQ não neutra = EQ + reforço SEM passa-baixa e SEM limitador de pico,
+  só com o corte duro no fundo de escala do int16 (`com_teto=False` em som/limitador.py). A EQ deixa de depender do limitador.
+  RISCO (avisado no painel e no GUIA): distorção e dano a amplificadores e tweeters. Esta é a única exceção à regra "nunca subir o
+  teto/_PICO sem pedido explícito". Testes: tests/test_limite_seguranca.py.
+
 Contrato v2.8.8 (Limitador da voz; segurança preventiva: mais segurança para as caixas e os amplificadores)
 ------------------------------------------------------------------
-  Decisão do Artur: começa LIGADO; só o ADM liga/desliga. `voz_loja["limitador"]` (bool, padrão true em VOZ_LOJA_PADRAO;
+  Decisão do Artur: começa LIGADO; só o ADM liga/desliga. [v2.8.14: agora em MEMÓRIA, ver acima; o texto abaixo é o histórico.] `voz_loja["limitador"]` (bool, padrão true em VOZ_LOJA_PADRAO;
   ausente ou torto no config = true) no MESMO GET/POST /api/voz (dentro de "voz_loja"). POST: só bool (1, "sim", null = 400 com
   "campo":"limitador"); exige a capacidade "voz_volume" (só ADM; modo PIN: só o PC das caixas), mesma ordem 400 -> 429 -> 403,
   e o 403 não grava nada do corpo. Auditoria do POST: `voz_salvar` ganha limitador=on|off (só isso) quando enviado.
@@ -552,12 +568,12 @@ Contrato v2.8 (Parte A: voz da loja)
   "eq_agudo"] = int -12..+12 dB (passo 1; low-shelf 150 Hz / peaking 1 kHz Q 0,9 / high-shelf 3,5 kHz) e "eq_reforco" = int 0..+12 dB (ganho
   linear); padrão 0 nas quatro (bool, float, str, fora da faixa = 400 com "campo" no POST e padrão na leitura). Exigem a capacidade
   "voz_volume" (sem capacidade nova; 403 sem gravar nada para gerente/funcionário). Valem SÓ para a FALA dos anúncios (digitados, Mensagens,
-  agendados do tipo anuncio, teste das caixas), nunca para sinetas, música, áudio agendado nem "Ouvir", e SÓ com o limitador LIGADO (desligado
-  toca o original, sem EQ). Rodam em som/limitador.py (`Equalizacao`) ANTES do passa-baixa e do limitador, que segue por último com o mesmo
+  agendados do tipo anuncio, teste das caixas), nunca para sinetas, música, áudio agendado nem "Ouvir", [v2.8.14: a EQ vale também com o limite
+  de segurança DESLIGADO, sem passa-baixa nem teto de pico]. Rodam em som/limitador.py (`Equalizacao`) ANTES do passa-baixa e do limitador, que segue por último com o mesmo
   teto de -6 dBFS (+12 em tudo nunca passa dele). Lidas UMA vez por anúncio junto com o resto de voz_loja(); falha = a fala original toca.
   Auditoria: voz_salvar com eq_*=<número> (só números).
   GET  /api/voz   -> {ok, voz_loja:{motor,voz,velocidade,aviso,aviso_volume,voz_volume,agendado_volume,limitador,eq_grave,eq_medio,eq_agudo,eq_reforco,definida}, opcoes:{motores,vozes[{id,nome}],avisos[{id,nome}]}}
-  POST /api/voz   -> qualquer subconjunto (>= 1) de motor/voz/velocidade/aviso/aviso_volume/voz_volume; o resto é preservado. Chave fora
+  POST /api/voz   -> (v2.8.14: + "limitador"? bool e "confirmar_sem_limite"? true, ver o contrato v2.8.14) qualquer subconjunto (>= 1) de motor/voz/velocidade/aviso/aviso_volume/voz_volume; o resto é preservado. Chave fora
                      da lista = 400 "Campo desconhecido."; valor inválido = 400 com "campo" (a validação vem ANTES da
                      permissão: 400 antes de 403). 20 gravações/min por IP e por conta (o teto vem ANTES do 403 de
                      aviso_volume: 403 repetido gasta a cota e vira 429). Com "aviso_volume" no corpo exige a capacidade
@@ -4918,10 +4934,20 @@ def _eq_da_loja(loja: dict[str, Any]) -> som_limitador.Equalizacao:
     return som_limitador.Equalizacao(loja["eq_grave"], loja["eq_medio"], loja["eq_agudo"], loja["eq_reforco"])
 
 
+def _plano_da_fala(loja: dict[str, Any]) -> tuple[bool, som_limitador.Equalizacao, bool]:
+    """v2.8.14: (processar, eq, com_teto) do `voz_loja()` já lido. Limite LIGADO: processa sempre (EQ -> passa-baixa -> teto). DESLIGADO: só
+    processa se a EQ não é neutra (sem passa-baixa e sem teto de pico); EQ neutra = fala original, sem decodificar."""
+    eq = _eq_da_loja(loja)
+    if loja["limitador"]:
+        return True, eq, True
+    return (not eq.neutra()), eq, False
+
+
 def _limitar_fala_mp3(mp3: Path, ler_pcm: Callable[[Path], tuple[bytes, int, int, int]],
-                      eq: som_limitador.Equalizacao | None = None) -> Path | None:
+                      eq: som_limitador.Equalizacao | None = None, com_teto: bool = True) -> Path | None:
     """
-    v2.8.13: `eq` = equalização da voz (só vale porque o limitador está ligado; quem chama já decidiu isso).
+    v2.8.14: `com_teto=False` (limite de segurança desligado pelo ADM) = só EQ + reforço, sem passa-baixa nem limitador de pico.
+    v2.8.13: `eq` = equalização da voz.
     v2.8.8: decodifica o mp3 (`ler_pcm` roda na thread de áudio: `_ler_pcm_legado` ou `SOM.motor.ler_pcm`), limita na
     thread de quem chama e grava `anuncio_<hex>.wav` (o prefixo da limpeza de sempre). Devolve o WAV ou None
     (qualquer falha: formato que não é PCM 16 bits, duração, erro; uma linha de log com o tipo e a fala original toca).
@@ -4932,7 +4958,7 @@ def _limitar_fala_mp3(mp3: Path, ler_pcm: Callable[[Path], tuple[bytes, int, int
         bruto, taxa, tamanho, canais = executar_no_audio(ler_pcm, mp3, timeout=LIMITADOR_DECODIFICAR_S)
         if tamanho != -16:
             raise som_limitador.ErroLimitador("formato do mixer", "formato")
-        return som_limitador.limitar_pcm16(bruto, taxa, canais, destino, eq)
+        return som_limitador.limitar_pcm16(bruto, taxa, canais, destino, eq, com_teto)
     except Exception as exc:  # noqa: BLE001 - o anúncio nunca falha por causa do limitador; só o tipo no log
         log.warning("Limitador da voz indisponível (%s); a fala sai sem ele.", type(exc).__name__)
         _registrar_falha_limitador(getattr(exc, "motivo", "erro"))
@@ -4940,16 +4966,17 @@ def _limitar_fala_mp3(mp3: Path, ler_pcm: Callable[[Path], tuple[bytes, int, int
         return None
 
 
-def _limitar_fala_wav(wav: Path, eq: som_limitador.Equalizacao | None = None) -> None:
+def _limitar_fala_wav(wav: Path, eq: som_limitador.Equalizacao | None = None, com_teto: bool = True) -> None:
     """v2.8.8: limita um WAV de fala NO LUGAR (síntese offline; v2.8.13: com a `eq` da voz). Falha = log com o tipo e o WAV original fica."""
     try:
-        som_limitador.limitar_wav(wav, wav, eq)
+        som_limitador.limitar_wav(wav, wav, eq, com_teto)
     except Exception as exc:  # noqa: BLE001
         log.warning("Limitador da voz indisponível (%s); a fala sai sem ele.", type(exc).__name__)
         _registrar_falha_limitador(getattr(exc, "motivo", "erro"))
 
 
-def _preparar_fala_offline_limitada(texto: str, voz_id: str | None, eq: som_limitador.Equalizacao | None = None) -> Path | None:
+def _preparar_fala_offline_limitada(texto: str, voz_id: str | None, eq: som_limitador.Equalizacao | None = None,
+                                    com_teto: bool = True) -> Path | None:
     """
     v2.8.8 (fluxo legado, voz offline, limitador ligado): sintetiza a fala em WAV (thread de áudio, nada toca),
     limita e devolve o arquivo para tocar pelo mixer (INTERROMPÍVEL, ao contrário do SAPI falando direto). None =
@@ -4971,7 +4998,7 @@ def _preparar_fala_offline_limitada(texto: str, voz_id: str | None, eq: som_limi
         _registrar_falha_limitador("sintese")
         apagar_audio(destino)
         return None
-    _limitar_fala_wav(destino, eq)
+    _limitar_fala_wav(destino, eq, com_teto)
     return destino
 
 
@@ -5136,6 +5163,30 @@ def _migrar_volumes_gravados() -> None:
                     type(exc).__name__, int(MIGRACAO_BACKOFF_S))
 
 
+# v2.8.14 (pedido do Artur, 18/12/2026): o limite de segurança (antigo `limitador`) vive SÓ em memória e começa LIGADO a cada início.
+_limite_seguranca_lock = threading.Lock()
+_limite_seguranca_ligado = True
+
+
+def limite_seguranca_ligado() -> bool:
+    with _limite_seguranca_lock:
+        return _limite_seguranca_ligado
+
+
+def _definir_limite_seguranca(ligado: bool) -> bool:
+    """Grava o estado em memória e devolve o anterior."""
+    global _limite_seguranca_ligado
+    with _limite_seguranca_lock:
+        antes = _limite_seguranca_ligado
+        _limite_seguranca_ligado = bool(ligado)
+        return antes
+
+
+def iniciar_limite_seguranca() -> None:
+    """Estado de um início de processo: SEMPRE ligado (o config.json antigo é ignorado)."""
+    _definir_limite_seguranca(True)
+
+
 def voz_loja() -> dict[str, Any]:
     """Voz da loja (motor, voz, velocidade, aviso, aviso_volume, voz_volume, agendado_volume) + `definida`. Nunca levanta: o que
     estiver torto vira padrão. Os volumes vão de 10 a 100 (v2.8.7: o 70 é só a 2ª trava, nada é cortado na leitura).
@@ -5153,6 +5204,7 @@ def voz_loja() -> dict[str, Any]:
     saida = {c: (bruto[c] if c in bruto and _voz_loja_campo_ok(c, bruto[c]) else padrao)
              for c, padrao in VOZ_LOJA_PADRAO.items()}
     saida["voz"] = VOZES_ANTIGAS.get(saida["voz"], saida["voz"])   # v2.8.9: "antonio" gravado -> "remy" (sem regravar)
+    saida["limitador"] = limite_seguranca_ligado()   # v2.8.14: só a memória vale; o `limitador` do config antigo é ignorado
     saida["definida"] = existe
     return saida
 
@@ -7681,6 +7733,18 @@ def _tratar_erro_voz_loja(e: ErroVozLoja) -> tuple[Response, int]:
     return jsonify({"ok": False, "error": e.mensagem, "campo": e.campo}), e.status
 
 
+class ErroConfirmacaoLimite(ErroApi):
+    """400 de /api/voz: desligar o limite de segurança sem `confirmar_sem_limite: true` no mesmo corpo."""
+
+    def __init__(self) -> None:
+        super().__init__("Confirmação necessária.", 400)
+
+
+@app.errorhandler(ErroConfirmacaoLimite)
+def _tratar_erro_confirmacao_limite(e: ErroConfirmacaoLimite) -> tuple[Response, int]:
+    return jsonify({"erro": "confirmacao_necessaria", "campo": "limitador"}), 400
+
+
 def _limitador_chaves_do_adm() -> dict[str, Any]:
     """v2.8.8 rodada 1: `limitador_falhas_hoje` (int) e `limitador_motivo` (token|null), no nível de cima da resposta, SÓ para
     quem tem a capacidade `voz_volume`; os outros não recebem as chaves."""
@@ -7721,12 +7785,19 @@ def voz_salvar() -> Response:
     v2.8.13: `eq_grave`/`eq_medio`/`eq_agudo` (int -12..12) e `eq_reforco` (int 0..12), também em subconjunto, com a capacidade "voz_volume".
     """
     corpo = corpo_json()
-    exigir_chaves(corpo, VOZ_LOJA_PADRAO)
+    exigir_chaves(corpo, (*VOZ_LOJA_PADRAO, "confirmar_sem_limite"))
     if not corpo:
         raise ErroApi("Informe ao menos um campo.")
     for campo, valor in corpo.items():
-        if not _voz_loja_campo_ok(campo, valor):
+        if campo == "confirmar_sem_limite":   # v2.8.14: só bool exato True, e só junto com limitador:false
+            if valor is not True or corpo.get("limitador") is not False:
+                raise ErroVozLoja("Campo 'confirmar_sem_limite' inválido.", "confirmar_sem_limite")
+        elif not _voz_loja_campo_ok(campo, valor):
             raise ErroVozLoja(f"Campo '{campo}' inválido.", campo)
+    if corpo.get("limitador") is False and "confirmar_sem_limite" not in corpo:   # v2.8.14: desligar exige a confirmação no mesmo corpo
+        raise ErroConfirmacaoLimite()
+    corpo.pop("confirmar_sem_limite", None)   # nunca é gravado
+    limitador_novo = corpo.pop("limitador", None)   # v2.8.14: vai só para a memória, nunca para o config
     if _excedeu_limite_ip_e_conta("voz:", VOZ_LOJA_ESCRITA_MAX_POR_MIN, 60.0):   # v2.8: IP e conta
         raise ErroApi("Muitas alterações seguidas. Aguarde um minuto.", 429)
     if not _perfil_pode("voz"):   # v2.8.10: modo PIN (remoto = gerente) com a voz travada; em modo contas a camada já barrou
@@ -7734,7 +7805,8 @@ def voz_salvar() -> Response:
         return _resp_sem_permissao("voz")
     # v2.8.4: o teto vem ANTES do 403, então um 403 repetido gasta a cota (e não enche o auditoria.log)
     for volume_campo in CAMPOS_COM_CAPACIDADE:   # cada volume tem a sua capacidade (v2.8.7: agendado_volume usa `voz_volume`; v2.8.8: o limitador também; todas só do ADM)
-        if volume_campo in corpo and not _perfil_pode(CAPACIDADE_DO_VOLUME[volume_campo]):
+        if (volume_campo in corpo or (volume_campo == "limitador" and limitador_novo is not None)) \
+                and not _perfil_pode(CAPACIDADE_DO_VOLUME[volume_campo]):
             auditar("voz_salvar", resultado="sem_permissao", conta=_conta_auditoria())
             return _resp_sem_permissao(CAPACIDADE_DO_VOLUME[volume_campo])
     with _config_lock:
@@ -7746,21 +7818,26 @@ def voz_salvar() -> Response:
             return _resp_sem_permissao("voz")
         atual = voz_loja()
         atual.pop("definida")
+        atual.pop("limitador")   # v2.8.14: nunca mais gravado no config
         travar_antes = atual["travar_gerentes"]
-        atual.update(corpo)
-        atual["voz"] = VOZES_ANTIGAS.get(atual["voz"], atual["voz"])   # v2.8.9: aba antiga manda "antonio" -> grava "remy"
-        atual[AVISO_SOM_V_CHAVE] = AVISO_SOM_V   # v2.8.6: o que o ADM grava agora nunca é rebaixado de novo
-        cfg["voz_loja"] = atual
-        _gravar_config_atomico(cfg)
+        if corpo:   # só limitador no corpo = nada a gravar no config
+            atual.update(corpo)
+            atual["voz"] = VOZES_ANTIGAS.get(atual["voz"], atual["voz"])   # v2.8.9: aba antiga manda "antonio" -> grava "remy"
+            atual[AVISO_SOM_V_CHAVE] = AVISO_SOM_V   # v2.8.6: o que o ADM grava agora nunca é rebaixado de novo
+            cfg["voz_loja"] = atual
+            _gravar_config_atomico(cfg)
+        limite_antes = _definir_limite_seguranca(limitador_novo) if limitador_novo is not None else None   # só depois de gravar
     for c in CAMPOS_VOLUME_LOJA:   # v2.8.7: volume acima de 70 (segunda trava) fica na trilha, só números
         if c in corpo and corpo[c] > VOLUME_TETO_SEGURO:
             auditar("volume_alto", onde=c, valor=corpo[c], conta=_conta_auditoria())
     if "travar_gerentes" in corpo and corpo["travar_gerentes"] != travar_antes:   # v2.8.10: só quando o valor muda
         auditar("voz_travar_gerentes", valor=int(corpo["travar_gerentes"]), conta=_conta_auditoria())
+    if limitador_novo is not None and limite_antes != limitador_novo:   # v2.8.14: só quando o estado muda
+        auditar("limite_seguranca_religado" if limitador_novo else "limite_seguranca_desligado", conta=_conta_auditoria())
     # só quantos campos (+ o volume do aviso, um número sem texto de ninguém)
-    auditar("voz_salvar", campos=len(corpo), conta=_conta_auditoria(),
+    auditar("voz_salvar", campos=len(corpo) + (limitador_novo is not None), conta=_conta_auditoria(),
             **{c: corpo[c] for c in (*CAMPOS_VOLUME_LOJA, *CAMPOS_EQ) if c in corpo},   # só números (v2.8.13: + equalização)
-            **({"limitador": "on" if corpo["limitador"] else "off"} if "limitador" in corpo else {}))   # v2.8.8: só on|off
+            **({"limitador": "on" if limitador_novo else "off"} if limitador_novo is not None else {}))   # v2.8.8: só on|off
     return _resposta_voz_loja()
 
 
@@ -7954,8 +8031,9 @@ def _anunciar(texto: str, modo: str, voz_online: str, velocidade: int,
                 loja = voz_loja()   # lido uma vez por anúncio (v2.8.4: aviso_volume; v2.8.5: voz_volume; v2.8.8: limitador)
                 volume_aviso, volume_voz = loja["aviso_volume"], loja["voz_volume"]
                 fala = caminho
-                if loja["limitador"]:   # v2.8.8: decodifica e limita ANTES de abaixar a música; falha = o mp3 original toca
-                    limitado = _limitar_fala_mp3(caminho, _ler_pcm_legado, _eq_da_loja(loja))
+                processar, eq_fala, com_teto = _plano_da_fala(loja)   # v2.8.14: limite desligado + EQ neutra = original
+                if processar:   # v2.8.8: decodifica e limita ANTES de abaixar a música; falha = o mp3 original toca
+                    limitado = _limitar_fala_mp3(caminho, _ler_pcm_legado, eq_fala, com_teto)
                     fala = limitado or caminho
                 arquivo_aviso = _preparar_aviso(aviso, volume=volume_aviso)   # antes de abaixar a música
                 arquivo_fim = _preparar_aviso(aviso, fim=True, volume=volume_aviso)
@@ -7974,7 +8052,8 @@ def _anunciar(texto: str, modo: str, voz_online: str, velocidade: int,
     volume_aviso, volume_voz = loja["aviso_volume"], loja["voz_volume"]
     # v2.8.8: com o limitador ligado a fala offline vira WAV (sintetizado e limitado ANTES de abaixar a música) e toca pelo
     # mixer, INTERROMPÍVEL. Sem WAV (síntese falhou, nada tocou) ou com o limitador desligado: o SAPI fala direto, como sempre.
-    fala_wav = _preparar_fala_offline_limitada(texto, voz_id, _eq_da_loja(loja)) if loja["limitador"] else None
+    processar, eq_fala, com_teto = _plano_da_fala(loja)   # v2.8.14
+    fala_wav = _preparar_fala_offline_limitada(texto, voz_id, eq_fala, com_teto) if processar else None
     try:
         arquivo_aviso = _preparar_aviso(aviso, volume=volume_aviso)
         arquivo_fim = _preparar_aviso(aviso, fim=True, volume=volume_aviso)
@@ -8455,14 +8534,15 @@ def _anunciar_na_saida(texto: str, modo: str, voz_online: str, velocidade: int,
         if caminho is None:
             caminho = AUDIO_DIR / f"anuncio_{uuid.uuid4().hex}.wav"
             executar_no_audio(_som_sintetizar, texto, resolver_voz_offline(voz_offline_id), caminho)
-        if loja["limitador"]:   # v2.8.8: ANTES de medir (a duração é a do WAV processado); falha = a fala original toca
+        processar, eq_fala, com_teto = _plano_da_fala(loja)   # v2.8.14: limite desligado + EQ neutra = original
+        if processar:   # v2.8.8: ANTES de medir (a duração é a do WAV processado); falha = a fala original toca
             if era_mp3:
                 original = caminho
-                caminho = _limitar_fala_mp3(original, SOM.motor.ler_pcm, _eq_da_loja(loja)) or original
+                caminho = _limitar_fala_mp3(original, SOM.motor.ler_pcm, eq_fala, com_teto) or original
                 if caminho is not original:
                     apagar_audio(original)   # o mp3 já foi decodificado; só o WAV limitado segue (apagado no finally)
             else:
-                _limitar_fala_wav(caminho, _eq_da_loja(loja))
+                _limitar_fala_wav(caminho, eq_fala, com_teto)
         arquivo_aviso = _preparar_aviso(aviso, volume=volume_aviso)
         arquivo_fim = _preparar_aviso(aviso, fim=True, volume=volume_aviso)   # v2.8: só em AVISOS_COM_FIM (senão None)
         tocar = [p for p in (arquivo_aviso, caminho, arquivo_fim) if p is not None]
@@ -13560,6 +13640,7 @@ def _recusa_sob_isolamento(host: str, porta: int) -> str | None:
 
 def main() -> None:
     _configurar_log()
+    iniciar_limite_seguranca()   # v2.8.14: todo início do Proclamare começa com o limite de segurança LIGADO
     if _PORTA_INVALIDA:
         log.warning("PROCLAMARE_PORT inválida; usando a porta padrão 8502.")
     host = _env("HOST", "0.0.0.0").strip() or "0.0.0.0"

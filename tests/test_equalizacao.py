@@ -4,7 +4,7 @@ reforço (ganho linear) na FALA dos anúncios, ANTES do passa-baixa e do limitad
 
   * DSP (`som/limitador.py`, puro): resposta em frequência com senos sintéticos, plano = idêntico ao de antes, teto com tudo no
     máximo, reforço, taxa baixa ignora a EQ, EQ torta = ValueError, estéreo/WAV.
-  * Fluxo: limitador desligado ignora a EQ; os DOIS caminhos (legado e saída fixada) passam a EQ da loja ao limitador.
+  * Fluxo: v2.8.14: limite desligado + EQ neutra = original, + EQ = EQ sem teto; os DOIS caminhos (legado e saída fixada) passam a EQ da loja ao limitador.
   * API: ADM grava as quatro (parcial também), gerente/funcionário 403 sem gravar, valores tortos 400, GET devolve, auditoria só
     números, leitura torta cai no padrão.
 NUNCA há som real (fakes do BaseLimitador / pygame falso do BaseSom).
@@ -252,7 +252,7 @@ class TestRotaEq(tpm.BasePermissoes):
         self.assertEqual((v["eq_grave"], v["eq_medio"], v["eq_agudo"], v["eq_reforco"]), (5, 7, 12, 4))
         self.voz("adm", {"velocidade": 3})   # outra gravação não zera a EQ
         self.assertEqual(server.voz_loja()["eq_agudo"], 12)
-        self.voz("adm", {"limitador": False})
+        self.assertEqual(self.voz("adm", {"limitador": False, "confirmar_sem_limite": True}).status_code, 200)
         self.assertEqual(server.voz_loja()["eq_reforco"], 4)   # desligar o limitador não apaga a EQ
 
     def test_gerente_e_funcionario_403_e_nada_e_gravado(self) -> None:
@@ -338,14 +338,23 @@ class TestEqNosCaminhos(tl.BaseLimitador):
         self.assertEqual(self.anunciar().status_code, 200)
         self.assertEqual(self.eqs, [E(0, 0, 0, 0)])
 
-    def test_limitador_desligado_ignora_a_eq_nos_dois_legados(self) -> None:
+    def test_limite_desligado_com_eq_neutra_toca_o_original_nos_dois_legados(self) -> None:
+        for motor in ("online", "offline"):
+            with self.subTest(motor=motor):
+                self.internet = motor == "online"
+                self.voz(motor=motor, aviso="nenhum", limitador=False)
+                self.assertEqual(self.anunciar().status_code, 200)
+        self.assertEqual(self.eqs, [])
+        self.assertEqual(self.pcm_pedidos, [])   # nem decodifica nem sintetiza em WAV
+
+    def test_limite_desligado_com_eq_ainda_aplica_a_eq_nos_dois_legados(self) -> None:
+        """v2.8.14: a EQ deixou de depender do limite de segurança (só perde o passa-baixa e o teto)."""
         for motor in ("online", "offline"):
             with self.subTest(motor=motor):
                 self.internet = motor == "online"
                 self.voz(motor=motor, aviso="nenhum", limitador=False, **self.EQ)
                 self.assertEqual(self.anunciar().status_code, 200)
-        self.assertEqual(self.eqs, [])
-        self.assertEqual(self.pcm_pedidos, [])   # nem decodifica nem sintetiza em WAV
+        self.assertEqual(self.eqs, [self.ESPERADA, self.ESPERADA])
 
     def test_fala_original_toca_se_o_processamento_falha(self) -> None:
         self.internet = True
@@ -397,13 +406,21 @@ class TestEqSaidaFixada(tl.BaseLimitador):
         self.assertEqual(self.anunciar().status_code, 200)
         self.assertEqual(self.eqs, [TestEqNosCaminhos.ESPERADA])
 
-    def test_desligado_ignora_a_eq(self) -> None:
+    def test_desligado_com_eq_neutra_toca_o_original(self) -> None:
+        for motor, net in (("online", True), ("offline", False)):
+            with self.subTest(motor=motor):
+                self.internet = net
+                self.voz(motor=motor, aviso="nenhum", limitador=False)
+                self.assertEqual(self.anunciar().status_code, 200)
+        self.assertEqual(self.eqs, [])
+
+    def test_desligado_com_eq_aplica_a_eq_sem_teto(self) -> None:
         for motor, net in (("online", True), ("offline", False)):
             with self.subTest(motor=motor):
                 self.internet = net
                 self.voz(motor=motor, aviso="nenhum", limitador=False, **TestEqNosCaminhos.EQ)
                 self.assertEqual(self.anunciar().status_code, 200)
-        self.assertEqual(self.eqs, [])
+        self.assertEqual(self.eqs, [TestEqNosCaminhos.ESPERADA, TestEqNosCaminhos.ESPERADA])
 
 
 if __name__ == "__main__":

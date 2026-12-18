@@ -454,10 +454,10 @@
               <label class="switch" for="limitador-switch">
                 <input type="checkbox" role="switch" class="switch__input" id="limitador-switch" aria-describedby="limitador-hint limitador-aviso limitador-falhas" checked disabled>
                 <span class="switch__track" aria-hidden="true"><span class="switch__thumb"></span></span>
-                <span class="switch__text">Limitador da voz</span>
+                <span class="switch__text">Limite de segurança</span>
               </label>
-              <p class="hint" id="limitador-hint">Corta os agudos fortes e segura os picos da fala, para mais segurança das caixas. Recomendado: ligado.</p>
-              <p class="vol-aviso vol-aviso--atencao" id="limitador-aviso" aria-live="polite" hidden></p>
+              <p class="hint" id="limitador-hint">Segura os picos da voz em −6 dB e corta os agudos fortes, para proteger as caixas e os amplificadores. Volta a ficar ligado sempre que o Proclamare reinicia.</p>
+              <p class="vol-aviso vol-aviso--perigo" id="limitador-aviso" aria-live="polite" hidden></p>
               <p class="vol-aviso vol-aviso--atencao" id="limitador-falhas" aria-live="polite" hidden></p>
             </div>
             <div class="field" id="aviso-volume-field" data-perm="aviso_volume">
@@ -568,6 +568,7 @@
           </div>
         </div>
         <div class="vol-bloco" role="group" aria-labelledby="title-eq">
+          <p class="vol-aviso vol-aviso--perigo" id="eq-limitador-off" aria-live="polite" hidden>Limite de segurança DESLIGADO: a voz pode distorcer e danificar os amplificadores. Ele volta sozinho quando o Proclamare reinicia.</p>
         <div class="field" id="eq-grave-field">
           <label class="label label--split" for="eq-grave-range">Grave <output class="label__value" id="eq-grave-value" for="eq-grave-range">0 dB</output></label>
           <input type="range" id="eq-grave-range" class="range" min="-12" max="12" step="1" value="0" aria-describedby="eq-explica eq-protecao eq-limitador-off" disabled>
@@ -584,8 +585,7 @@
           <label class="label label--split" for="eq-reforco-range">Reforço <output class="label__value" id="eq-reforco-value" for="eq-reforco-range">0 dB</output></label>
           <input type="range" id="eq-reforco-range" class="range" min="0" max="12" step="1" value="0" aria-describedby="eq-explica eq-protecao eq-limitador-off" disabled>
         </div>
-          <p class="vol-aviso vol-aviso--atencao" id="eq-limitador-off" aria-live="polite" hidden>A equalização só funciona com o limitador ligado.</p>
-          <p class="hint" id="eq-protecao">A proteção dos amplificadores continua: mesmo com o reforço no máximo, a voz não passa do limite de segurança.</p>
+          <p class="hint" id="eq-protecao">Com o limite de segurança ligado, mesmo com o reforço no máximo a voz não passa do limite. Sem o limite, cuidado: ajustes altos distorcem.</p>
           <p class="hint" id="eq-dica">Para ouvir o resultado, use o Teste das caixas ou faça um anúncio.</p>
           <div class="actions">
             <button type="button" class="btn btn--ghost" id="btn-eq-reset" disabled>Restaurar padrão</button>
@@ -1555,6 +1555,22 @@
       <button type="button" class="btn btn--danger-solid" id="btn-power-confirm">
         <span class="spinner" aria-hidden="true"></span>
         <span>Desligar</span>
+      </button>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="limite-dialog" class="dialog--narrow" aria-labelledby="limite-title" aria-describedby="limite-text">
+  <div class="sheet sheet--power">
+    <span class="callout__icon callout__icon--danger" aria-hidden="true"><svg class="icon"><use href="#i-power"/></svg></span>
+    <h2 class="sheet__title" id="limite-title">Tirar o limite de segurança?</h2>
+    <p class="callout__text" id="limite-text">Sem o limite, a voz pode sair alta demais e distorcer. Isso pode danificar os amplificadores e as caixas da loja. O limite volta sozinho quando o Proclamare reinicia.</p>
+    <p class="form-error" id="limite-error" role="alert" hidden></p>
+    <div class="actions actions--end">
+      <button type="button" class="btn btn--ghost" id="btn-limite-cancel">Cancelar</button>
+      <button type="button" class="btn btn--danger-solid" id="btn-limite-confirm">
+        <span class="spinner" aria-hidden="true"></span>
+        <span>Sim, tirar o limite</span>
       </button>
     </div>
   </div>

@@ -270,7 +270,7 @@ class TestConfig(unittest.TestCase):
             with self.subTest(bruto=bruto), mock.patch.object(server, "load_config", lambda b=bruto: {"voz_loja": b}):
                 self.assertIs(server.voz_loja()["limitador"], True)
         with mock.patch.object(server, "load_config", lambda: {"voz_loja": {"limitador": False}}):
-            self.assertIs(server.voz_loja()["limitador"], False)
+            self.assertIs(server.voz_loja()["limitador"], True)   # v2.8.14: o valor do config antigo é ignorado
         with mock.patch.object(server, "load_config", side_effect=OSError):
             self.assertIs(server.voz_loja()["limitador"], True)
 
@@ -286,7 +286,7 @@ class TestRotaContas(tpm.BasePermissoes):
 
     def test_adm_desliga_e_liga(self) -> None:
         for local in (False, True):
-            r = self.voz("adm", {"limitador": False}, local=local)
+            r = self.voz("adm", {"limitador": False, "confirmar_sem_limite": True}, local=local)
             self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
             self.assertIs(r.get_json()["voz_loja"]["limitador"], False)
             self.assertIs(server.voz_loja()["limitador"], False)
@@ -295,7 +295,7 @@ class TestRotaContas(tpm.BasePermissoes):
 
     def test_junto_com_outras_chaves_preserva_o_resto(self) -> None:
         self.voz("adm", {"voz_volume": 40})
-        self.voz("adm", {"limitador": False})
+        self.voz("adm", {"limitador": False, "confirmar_sem_limite": True})
         v = server.voz_loja()
         self.assertEqual((v["voz_volume"], v["limitador"]), (40, False))
         self.voz("adm", {"velocidade": 5})
@@ -313,7 +313,7 @@ class TestRotaContas(tpm.BasePermissoes):
         for perfil in ("gerente", "funcionario"):
             for local in (False, True):
                 with self.subTest(perfil=perfil, local=local):
-                    r = self.voz(perfil, {"limitador": False, "velocidade": 7}, local=local)
+                    r = self.voz(perfil, {"limitador": False, "confirmar_sem_limite": True, "velocidade": 7}, local=local)
                     self.assertEqual(r.status_code, 403)
                     self.assertEqual(r.get_json()["codigo"], "sem_permissao")
                     v = server.voz_loja()
@@ -321,7 +321,7 @@ class TestRotaContas(tpm.BasePermissoes):
 
     def test_400_vem_antes_do_403_e_o_429_antes_do_403(self) -> None:
         self.assertEqual(self.voz("gerente", {"limitador": "x"}).status_code, 400)
-        codigos = [self.voz("gerente", {"limitador": False}).status_code
+        codigos = [self.voz("gerente", {"limitador": False, "confirmar_sem_limite": True}).status_code
                    for _ in range(server.VOZ_LOJA_ESCRITA_MAX_POR_MIN + 1)]
         self.assertEqual(codigos, [403] * server.VOZ_LOJA_ESCRITA_MAX_POR_MIN + [429])
 
@@ -332,11 +332,12 @@ class TestRotaContas(tpm.BasePermissoes):
 
     def test_auditoria_traz_so_on_ou_off(self) -> None:
         with self.assertLogs(server.auditoria.name, level="INFO") as cap:
-            self.voz("adm", {"limitador": False})
+            self.voz("adm", {"limitador": False, "confirmar_sem_limite": True})
             self.voz("adm", {"limitador": True})
         linhas = [x for x in cap.output if "acao=voz_salvar" in x]
         self.assertIn("limitador=off", linhas[0])
         self.assertIn("limitador=on", linhas[1])
+        self.assertNotIn("confirmar", " ".join(cap.output))
         self.assertNotIn("ana.adm", " ".join(linhas))
 
     def test_sem_limitador_no_corpo_a_auditoria_nao_o_menciona(self) -> None:
@@ -350,12 +351,12 @@ class TestRotaModoPin(BaseContas):
         server.aplicar_pin(PIN)
         token = cookie_da_resposta(self.login())
         cab = {"Cookie": f"{server.COOKIE_SESSAO}={token}"}
-        r = self.r.post("/api/voz", json={"limitador": False, "velocidade": 9}, base_url=HOST_REMOTO,
+        r = self.r.post("/api/voz", json={"limitador": False, "confirmar_sem_limite": True, "velocidade": 9}, base_url=HOST_REMOTO,
                         environ_base=ip_remoto(50), headers=cab)
         self.assertEqual(r.status_code, 403, r.get_data(as_text=True))
         self.assertEqual(r.get_json()["codigo"], "sem_permissao")
         self.assertFalse(server.voz_loja()["definida"])
-        r = self.l.post("/api/voz", json={"limitador": False})
+        r = self.l.post("/api/voz", json={"limitador": False, "confirmar_sem_limite": True})
         self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
         self.assertIs(server.voz_loja()["limitador"], False)
 
@@ -788,9 +789,9 @@ class TestSaidaFixada(BaseLimitador):
         gravados: list[Path] = []
         original = lim.limitar_wav
 
-        def anota(origem: Path, destino: Path, eq: Any = None) -> Path:
+        def anota(origem: Path, destino: Path, eq: Any = None, com_teto: bool = True) -> Path:
             gravados.append(destino)
-            return original(origem, destino, eq)
+            return original(origem, destino, eq, com_teto)
 
         with mock.patch.object(server.som_limitador, "limitar_wav", anota):
             r = self.anunciar()

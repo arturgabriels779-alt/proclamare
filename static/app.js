@@ -1195,6 +1195,10 @@
   };
   const eqReset = $("btn-eq-reset");
   const eqLimitadorOff = $("eq-limitador-off");
+  const limiteDialog = $("limite-dialog");
+  const limiteError = $("limite-error");
+  const btnLimiteCancel = $("btn-limite-cancel");
+  const btnLimiteConfirm = $("btn-limite-confirm");
   const eqValido = (c, n) => Number.isInteger(n) && n >= EQ_CAMPOS[c].min && n <= EQ_CAMPOS[c].max;
   const limitadorInfo = { falhas: 0, motivo: null }; // do nível de cima da resposta (só quem tem voz_volume)
   let vozTimer = null; // debounce da gravação
@@ -1252,16 +1256,14 @@
     paintRange(c.range, c.min < 0);
   }
 
-  /** v2.8.13: controles só com estado carregado, permissão e limitador LIGADO (sem ele a equalização não vale). */
+  /** v2.8.13: controles só com estado carregado e permissão (o limite de segurança não os desabilita: a equalização vale com ou sem ele). */
   function eqHabilitar() {
-    const limitadorOn = limitadorSwitch.checked;
-    const on = voz.carregada && podeVozVolume() && limitadorOn;
+    const on = voz.carregada && podeVozVolume();
     for (const campo of Object.keys(EQ_CAMPOS)) {
       EQ_CAMPOS[campo].range.disabled = !on;
       if (!on) eqArrastando.delete(campo); // desabilitado no meio do arraste: o blur pode não vir
     }
     eqReset.disabled = !on;
-    eqLimitadorOff.hidden = limitadorOn;
   }
 
   function updateSpeedLabel() {
@@ -1624,11 +1626,15 @@
   agendadoVolTrava.atualizar = updateAgendadoVolLabel;
   updateAgendadoVolLabel();
 
-  /** v2.8.8: aviso amarelo só com o limitador desligado (texto de segurança preventiva; o prefixo "Atenção:" vem do CSS). */
+  const LIMITE_OFF_MSG = "Limite de segurança DESLIGADO: a voz pode distorcer e danificar os amplificadores. Ele volta sozinho quando o Proclamare reinicia.";
+
+  /** v2.8.14: aviso vermelho fixo (bloco do limite e topo da aba Equalização) enquanto o limite de segurança está desligado. */
   function updateLimitador() {
     const desligado = !limitadorSwitch.checked;
-    setText(limitadorAviso, desligado ? "Limitador desligado: a fala sai sem o corte de agudos." : "");
+    setText(limitadorAviso, desligado ? LIMITE_OFF_MSG : "");
     limitadorAviso.hidden = !desligado;
+    setText(eqLimitadorOff, desligado ? LIMITE_OFF_MSG : "");
+    eqLimitadorOff.hidden = !desligado;
     const n = limitadorInfo.falhas;
     const mostrar = !desligado && n > 0;
     const motivos = { formato: "formato de som da saída não suportado", canais: "saída com canais demais", sintese: "a voz do Windows não gerou o arquivo", erro: "erro inesperado" };
@@ -1637,13 +1643,109 @@
       ? "O limitador não conseguiu processar " + n + (n === 1 ? " fala" : " falas") + " hoje; " + (n === 1 ? "ela saiu" : "elas saíram") + " sem o corte de agudos." + (m ? " Motivo: " + m + "." : "")
       : "");
     limitadorFalhas.hidden = !mostrar;
-    eqHabilitar();
   }
+
+  /**
+   * v2.8.14: tirar o limite NUNCA sai do switch. Desmarcar só volta o switch para marcado e abre o diálogo; o POST
+   * com confirmar_sem_limite vive só em confirmarSemLimite (botão "Sim, tirar o limite"). Religar vai direto.
+   */
+  let limiteBusy = false;
+
+  function showLimiteError(text) {
+    limiteError.hidden = !text;
+    setText(limiteError, text || "");
+  }
+
+  function openLimiteDialog() {
+    if (limiteDialog.open || authLocked) return;
+    showLimiteError("");
+    limiteDialog.showModal();
+    btnLimiteCancel.focus(); // o padrão seguro é NÃO tirar o limite
+  }
+
+  function closeLimiteDialog() {
+    if (limiteBusy) return;
+    closeDialogAnimated(limiteDialog);
+  }
+
+  /** Espera a fila de gravação da voz esvaziar (a fila usa o vozGravar serializado); false se não esvaziou em 10 s. */
+  async function limiteAguardarFila() {
+    const fim = Date.now() + 10000;
+    while (vozOcupada()) {
+      if (Date.now() > fim) return false;
+      await sleep(100);
+    }
+    return true;
+  }
+
+  /**
+   * POST próprio e sozinho: a confirmação explícita nunca viaja junto com outros campos pendentes (vozPend) nem
+   * pega carona num POST de outra mudança. Espera a fila esvaziar e ocupa vozEnviando como as demais gravações.
+   */
+  async function confirmarSemLimite() {
+    if (limiteBusy || !voz.carregada || !podeVozVolume()) return; // interface; quem autoriza é o servidor
+    limiteBusy = true;
+    showLimiteError("");
+    btnLimiteConfirm.classList.add("is-loading");
+    btnLimiteConfirm.setAttribute("aria-disabled", "true");
+    btnLimiteCancel.setAttribute("aria-disabled", "true");
+    let fechar = false;
+    try {
+      delete vozPend.limitador; // um "religar" pendente não pode competir com o desligar confirmado
+      if (!(await limiteAguardarFila())) { showLimiteError("A voz da loja ainda está sendo salva. Tente de novo."); return; }
+      const corpo = { limitador: false, confirmar_sem_limite: true };
+      vozSeq++;
+      vozEnviando = corpo;
+      let resp = null;
+      try {
+        resp = await postJSON("/api/voz", corpo, { timeout: 8000 });
+      } finally {
+        vozEnviando = null;
+      }
+      if (resp.ok && resp.data.ok && vozAplicar(resp.data)) {
+        fechar = true;
+        return;
+      }
+      let msg = "Não foi possível tirar o limite. Tente de novo.";
+      if (resp.status === 429) msg = "Muitas mudanças seguidas. Espere um minuto e tente de novo.";
+      else if (vozTravadaPara403(resp)) msg = VOZ_TRAVADA_MSG;
+      else if (resp.status === 403) msg = "Seu perfil não pode tirar o limite de segurança.";
+      else if (resp.status === 400 && resp.data.erro === "confirmacao_necessaria") msg = "O Proclamare pediu a confirmação de novo. Tente outra vez.";
+      else if (typeof resp.data.error === "string" && resp.data.error) msg = str(resp.data.error, 200);
+      toast(msg, "error", { silent: true });
+      limitadorSwitch.checked = voz.limitador; // volta ao último estado CONFIRMADO
+      updateLimitador();
+      fechar = true;
+      if (resp.status !== 403) scheduler.kick("voz");
+    } catch (err) {
+      if (err.name === "AuthLockedError") { fechar = true; return; }
+      toast("Erro de conexão: o limite de segurança não foi alterado.", "error", { silent: true });
+      limitadorSwitch.checked = voz.limitador;
+      updateLimitador();
+      fechar = true;
+    } finally {
+      limiteBusy = false;
+      btnLimiteConfirm.classList.remove("is-loading");
+      btnLimiteConfirm.removeAttribute("aria-disabled");
+      btnLimiteCancel.removeAttribute("aria-disabled");
+      if (fechar) closeDialogAnimated(limiteDialog);
+    }
+  }
+
   limitadorSwitch.addEventListener("change", () => {
+    if (!limitadorSwitch.checked) {
+      limitadorSwitch.checked = true; // nada muda até o "Sim" do diálogo
+      openLimiteDialog();
+      return;
+    }
     updateLimitador();
-    const b = limitadorSwitch.checked;
-    if (b !== voz.limitador || vozCampoPendente("limitador")) vozAgendar({ limitador: b });
+    if (voz.limitador !== true || vozCampoPendente("limitador")) vozAgendar({ limitador: true });
   });
+  btnLimiteCancel.addEventListener("click", closeLimiteDialog);
+  btnLimiteConfirm.addEventListener("click", confirmarSemLimite);
+  limiteDialog.addEventListener("cancel", (e) => { e.preventDefault(); closeLimiteDialog(); });
+  limiteDialog.addEventListener("close", () => { if (!limitadorSwitch.disabled) limitadorSwitch.focus(); });
+  onBackdropClick(limiteDialog, closeLimiteDialog);
   updateLimitador();
   travarSwitch.addEventListener("change", () => {
     const b = travarSwitch.checked;
@@ -10093,7 +10195,7 @@
     if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
     toastHost.replaceChildren();
     contasHistLimpar(); // v2.8 (B8): a lista de contas e o histórico de anúncios não ficam para a próxima pessoa
-    for (const d of [settingsDialog, msgsDialog, powerDialog, admDialog, senhaDialog, todosDialog]) if (d.open) d.close();
+    for (const d of [settingsDialog, msgsDialog, powerDialog, limiteDialog, admDialog, senhaDialog, todosDialog]) if (d.open) d.close();
   }
 
   /**

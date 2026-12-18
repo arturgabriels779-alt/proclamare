@@ -6,7 +6,11 @@ v2.8.13: EQUALIZAÇÃO DA VOZ (só o ADM muda; `Equalizacao`): grave (low-shelf 
 (high-shelf 3,5 kHz, S = 1), todos de -12 a +12 dB, e `reforco` (0 a +12 dB, ganho linear). Roda no MESMO laço, ANTES do passa-baixa
 e do limitador (que continua por último, com o MESMO teto: com tudo no máximo o pico segue <= teto). Cada filtro em 0 dB é pulado; com as
 quatro em 0 (ou `eq=None`) o caminho é o de antes da v2.8.13 e a saída é IDÊNTICA. Taxa < `LIMITADOR_TAXA_MIN`: pula a EQ (só limita).
-CONTRATO: a EQ só existe com o limitador LIGADO (quem decide é o servidor: limitador desligado toca o original, sem EQ). Falha no
+v2.8.14: LIMITE DE SEGURANÇA DESLIGÁVEL (decisão do Artur, 18/12/2026, com confirmação no painel): `com_teto=False` (parâmetro explícito;
+o padrão é COM teto) aplica só a EQ + o reforço, SEM o passa-baixa de 6 kHz e SEM o limitador de pico; o único freio é o corte duro no
+fundo de escala do int16 (nunca estoura nem dá a volta). Sem teto o pico PODE passar de 0,5 (distorção; risco para amplificadores e
+tweeters). Com a EQ neutra o servidor nem decodifica: toca a fala original. Quem decide ligar/desligar é o servidor (estado em memória).
+CONTRATO: com o limite de segurança LIGADO a EQ roda antes do passa-baixa e do limitador (como na v2.8.13). Falha no
 processamento = a fala original toca (o servidor nunca deixa o anúncio falhar). Custo: ~2-2,5x o do limitador sozinho com as 3 bandas + reforço (cada banda ~+0,1 s por 10 s de fala).
 
 Duas etapas, num laço só com variáveis locais (~1 µs por amostra: 10 s de fala a 44,1 kHz mono levam ~0,45 s):
@@ -140,15 +144,63 @@ def _coeficientes(taxa: int, ganho: float = 1.0) -> tuple[float, float, float, f
     return b0, 2.0 * b0, -2.0 * c / a0, (1.0 - alfa) / a0
 
 
-def processar_mono(amostras: array, taxa: int, eq: Equalizacao | None = None) -> array:
+def _processar_sem_teto(amostras: array, taxa: int, eq: Equalizacao) -> array:
+    """v2.8.14: só EQ (bandas, se a taxa >= `LIMITADOR_TAXA_MIN`) + reforço linear; SEM passa-baixa e SEM limitador de pico. O corte duro
+    em +-32767 é a única trava (nunca estoura o int16)."""
+    saida = array("h", bytes(2 * len(amostras)))
+    ganho = 10.0 ** (eq.reforco / 20.0)
+    liga_g, liga_m, liga_a = ((bool(eq.grave), bool(eq.medio), bool(eq.agudo)) if taxa >= LIMITADOR_TAXA_MIN
+                              else (False, False, False))
+    gb0 = gb1 = gb2 = ga1 = ga2 = mb0 = mb1 = mb2 = ma1 = ma2 = ab0 = ab1 = ab2 = aa1 = aa2 = 0.0
+    if liga_g:
+        gb0, gb1, gb2, ga1, ga2 = _biquad_eq("lowshelf", eq.grave, EQ_GRAVE_HZ, taxa)
+    if liga_m:
+        mb0, mb1, mb2, ma1, ma2 = _biquad_eq("peaking", eq.medio, EQ_MEDIO_HZ, taxa)
+    if liga_a:
+        ab0, ab1, ab2, aa1, aa2 = _biquad_eq("highshelf", eq.agudo, EQ_AGUDO_HZ, taxa)
+    gs1 = gs2 = ms1 = ms2 = as1 = as2 = 0.0
+    i = 0
+    for xi in amostras:
+        v = float(xi)
+        if liga_g:
+            w = gb0 * v + gs1
+            gs1 = gb1 * v - ga1 * w + gs2
+            gs2 = gb2 * v - ga2 * w
+            v = w
+        if liga_m:
+            w = mb0 * v + ms1
+            ms1 = mb1 * v - ma1 * w + ms2
+            ms2 = mb2 * v - ma2 * w
+            v = w
+        if liga_a:
+            w = ab0 * v + as1
+            as1 = ab1 * v - aa1 * w + as2
+            as2 = ab2 * v - aa2 * w
+            v = w
+        v *= ganho
+        if v > _ESCALA:
+            v = _ESCALA
+        elif v < -_ESCALA:
+            v = -_ESCALA
+        saida[i] = int(v)
+        i += 1
+    return saida
+
+
+def processar_mono(amostras: array, taxa: int, eq: Equalizacao | None = None, com_teto: bool = True) -> array:
     """
     [EQ da voz (v2.8.13)] + passa-baixa + limitador de pico num canal (`array('h')`) e devolve outro `array('h')` do mesmo tamanho.
     Entrada vazia devolve vazia. Taxa fora de 1..192000 ou `eq` torta = ValueError. Nunca altera a entrada. `eq` neutra/None = a
-    saída de antes da EQ (idêntica); taxa < `LIMITADOR_TAXA_MIN` ignora a EQ. A saída nunca passa do teto, com ou sem EQ.
+    saída de antes da EQ (idêntica); taxa < `LIMITADOR_TAXA_MIN` ignora a EQ. Com `com_teto=True` (padrão) a saída nunca passa do teto.
+    v2.8.14: `com_teto=False` = só EQ + reforço, sem passa-baixa e sem limitador de pico (só o corte duro do int16; o pico pode passar de 0,5).
     """
     if not isinstance(taxa, int) or isinstance(taxa, bool) or not 1 <= taxa <= _TAXA_MAX:
         raise ValueError("taxa inválida")
     eq = _validar_eq(eq)
+    if com_teto is not True:
+        if com_teto is not False:
+            raise ValueError("com_teto inválido")
+        return _processar_sem_teto(amostras, taxa, eq)
     saida = array("h", bytes(2 * len(amostras)))
     if not len(amostras):
         return saida
@@ -245,16 +297,17 @@ def _gravar_wav(destino: Path, canais: int, taxa: int, amostras: array) -> Path:
     return destino
 
 
-def _limitar_amostras(amostras: array, taxa: int, canais: int, destino: Path, eq: Equalizacao | None = None) -> Path:
+def _limitar_amostras(amostras: array, taxa: int, canais: int, destino: Path, eq: Equalizacao | None = None,
+                      com_teto: bool = True) -> Path:
     """Processa as amostras intercaladas (`canais` 1 ou 2) e grava o WAV. Canais iguais viram um WAV MONO."""
     if canais == 1:
-        return _gravar_wav(destino, 1, taxa, processar_mono(amostras, taxa, eq))
+        return _gravar_wav(destino, 1, taxa, processar_mono(amostras, taxa, eq, com_teto))
     esquerdo = amostras[0::canais]
     if all(esquerdo == amostras[c::canais] for c in range(1, canais)):   # comparação em C: fala mono duplicada
-        return _gravar_wav(destino, 1, taxa, processar_mono(esquerdo, taxa, eq))
+        return _gravar_wav(destino, 1, taxa, processar_mono(esquerdo, taxa, eq, com_teto))
     saida = array("h", bytes(2 * len(amostras)))
     for c in range(canais):
-        saida[c::canais] = processar_mono(amostras[c::canais], taxa, eq)
+        saida[c::canais] = processar_mono(amostras[c::canais], taxa, eq, com_teto)
     return _gravar_wav(destino, canais, taxa, saida)
 
 
@@ -271,11 +324,12 @@ def _max_quadros(taxa: int) -> int:
     return int(LIMITADOR_MAX_S * taxa)
 
 
-def limitar_pcm16(bruto: bytes, taxa: int, canais: int, destino: Path, eq: Equalizacao | None = None) -> Path:
+def limitar_pcm16(bruto: bytes, taxa: int, canais: int, destino: Path, eq: Equalizacao | None = None,
+                  com_teto: bool = True) -> Path:
     """
     PCM 16 bits intercalado (o `Sound.get_raw()` do pygame com mixer -16) -> WAV limitado em `destino`.
     Se todos os canais forem iguais, processa uma vez e grava WAV MONO; senão processa cada canal. Bytes que sobram
-    de um quadro incompleto são descartados. Duração acima de `LIMITADOR_MAX_S` é TRUNCADA nesse tamanho.
+    de um quadro incompleto são descartados. Duração acima de `LIMITADOR_MAX_S` é TRUNCADA nesse tamanho. `com_teto=False` (v2.8.14): ver `processar_mono`.
     """
     _validar_formato(taxa, canais)
     eq = _validar_eq(eq)
@@ -283,13 +337,13 @@ def limitar_pcm16(bruto: bytes, taxa: int, canais: int, destino: Path, eq: Equal
     bruto = bytes(bruto[: min(len(bruto) - len(bruto) % passo, _max_quadros(taxa) * passo)])   # corta ANTES de copiar
     amostras = array("h")
     amostras.frombytes(bruto)   # o mixer entrega na ordem nativa da máquina
-    return _limitar_amostras(amostras, taxa, canais, destino, eq)
+    return _limitar_amostras(amostras, taxa, canais, destino, eq, com_teto)
 
 
-def limitar_wav(origem: Path, destino: Path, eq: Equalizacao | None = None) -> Path:
+def limitar_wav(origem: Path, destino: Path, eq: Equalizacao | None = None, com_teto: bool = True) -> Path:
     """
     WAV PCM 16 bits (o do pyttsx3 `save_to_file`) -> WAV limitado em `destino` (pode ser o mesmo arquivo).
-    `eq` (v2.8.13): equalização da voz. Qualquer outro formato (8 ou 24 bits, mais de 8 canais, ilegível) = ValueError. Duração acima do máximo é truncada.
+    `eq` (v2.8.13): equalização da voz; `com_teto=False` (v2.8.14): sem passa-baixa e sem limitador de pico. Qualquer outro formato (8 ou 24 bits, mais de 8 canais, ilegível) = ValueError. Duração acima do máximo é truncada.
     """
     try:
         with wave.open(str(origem), "rb") as arq:
@@ -305,4 +359,4 @@ def limitar_wav(origem: Path, destino: Path, eq: Equalizacao | None = None) -> P
     amostras.frombytes(bruto[: len(bruto) - len(bruto) % (2 * canais)])
     if sys.byteorder == "big":
         amostras.byteswap()   # WAV é little-endian
-    return _limitar_amostras(amostras, taxa, canais, destino, _validar_eq(eq))
+    return _limitar_amostras(amostras, taxa, canais, destino, _validar_eq(eq), com_teto)

@@ -65,6 +65,8 @@ class BaseAviso(ts.BaseSom):
         self.addCleanup(p.stop)
 
     def voz(self, **campos: Any) -> None:
+        if "limitador" in campos:   # v2.8.14: o limite de segurança vive em memória (não no config)
+            server._definir_limite_seguranca(campos.pop("limitador"))
         cfg = server.load_config()
         cfg["voz_loja"] = {**cfg.get("voz_loja", {}), **campos, "aviso_som_v": 2}   # v2.8.6: marcador = sem migração
         server.save_config(cfg)
