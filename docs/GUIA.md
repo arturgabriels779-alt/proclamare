@@ -593,16 +593,19 @@ contas criadas, só o computador das caixas muda os volumes.
 Ele corta os agudos fortes e segura os picos da fala dos anúncios, para mais segurança das caixas e dos amplificadores; a
 fala continua com o mesmo volume e a mesma voz. Vale para os anúncios digitados, as mensagens prontas, os horários
 agendados com anúncio e o **Testar caixas**; não vale para as sinetas, os áudios agendados nem para a música. Recomendado:
-deixe ligado. Se desligar, o painel avisa que a fala sai sem o corte de agudos. Detalhe para quem usa a voz do Windows
+deixe ligado. **v2.8.14, limite de segurança:** o administrador pode **tirar o limite** (botão em *Voz da loja*); o painel mostra um aviso e só
+tira depois de uma segunda confirmação. **Risco:** sem o limite a fala pode distorcer e danificar os amplificadores e os tweeters das caixas. O limite **volta
+ligado sempre que o Proclamare é reiniciado** (a escolha não fica gravada). Sem o limite, a fala toca sem o corte de agudos e sem o teto de volume; com
+a equalização em 0 ela toca como foi gerada. Detalhe para quem usa a voz do Windows
 (modo offline): com o limitador ligado a fala passa a poder ser cortada pelo **Parar** dos horários, e o anúncio leva
 um pouco mais de tempo para começar (a fala é preparada antes). Se o limitador não conseguir processar uma fala, ela toca
 como sempre e o anúncio não falha.
 
-**Equalização da voz (v2.8.13, só o administrador).** Na aba **Equalização** (com o limitador ligado), quatro controles ajustam o
+**Equalização da voz (v2.8.13, só o administrador).** Na aba **Equalização**, quatro controles ajustam o
 timbre da fala dos anúncios, das mensagens prontas, dos horários com anúncio e do **Testar caixas**: **Grave**, **Médio** e
 **Agudo** (de −12 a +12 dB, 0 = sem mudança) e **Reforço** (de 0 a +12 dB, aumenta o volume da fala). O limitador continua por
 último, então o pico nunca passa de −6 dB, mesmo com tudo no máximo; sinetas, áudios agendados e música não mudam. Com o
-limitador desligado a fala toca como foi gerada, sem a equalização. Teste com o **Testar caixas** a cada ajuste. Cuidado com o **Agudo** alto: acima de +6 ele desfaz o corte de agudos fortes do limitador (o pico continua travado, mas o som fica mais estridente e cansa os tweeters); com o **Reforço** alto a fala passa mais tempo encostada no limite. Comece com ajustes pequenos (+2 a +4).
+limite de segurança desligado a equalização continua valendo, mas **sem o corte de agudos e sem o teto**: o volume pode passar de −6 dB (só não passa do máximo digital). Teste com o **Testar caixas** a cada ajuste. Cuidado com o **Agudo** alto: acima de +6 ele desfaz o corte de agudos fortes do limitador (com o limite de segurança LIGADO o pico continua travado; com ele DESLIGADO não há teto nenhum, e o Agudo alto deixa o som mais estridente e pode cansar e danificar os tweeters); com o **Reforço** alto a fala passa mais tempo encostada no limite. Comece com ajustes pequenos (+2 a +4).
 
 **Volumes e travas de segurança (v2.8.7).** Para dar mais segurança ao equipamento, o Proclamare tem travas. Elas
 **avisam e pedem confirmação**; quem decide é você:

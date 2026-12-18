@@ -7,6 +7,7 @@ acervo é conferido (RuntimeError = a suíte aborta, falha FECHADA). Assim os te
 Músicas real nem o config.json/listas.json/programacao.json da loja, nem depois do tearDown.
 """
 import sys
+import unittest
 from pathlib import Path
 
 from . import isolamento
@@ -18,6 +19,10 @@ if _RAIZ not in sys.path:
     sys.path.insert(0, _RAIZ)
 
 import server  # noqa: E402
+
+# v2.8.14: valor do limite de segurança LOGO APÓS importar o servidor, antes do patch abaixo que o religa a cada teste
+# (tests.test_limite_seguranca confere que ele nasce ligado; sem isto o patch esconderia uma regressão no valor inicial)
+LIMITE_AO_IMPORTAR = server.limite_seguranca_ligado()
 
 isolamento.sandbox_de_dados(server)
 isolamento.conferir_acervo(server)
@@ -141,3 +146,16 @@ def _ler_pcm_do_motor_travado(self, caminho):  # noqa: ANN001
 
 
 _motor_mod.MotorAudio.ler_pcm = _ler_pcm_do_motor_travado
+
+
+# v2.8.14 - o limite de segurança vive em memória e COMEÇA LIGADO a cada início do Proclamare. Cada teste começa como um início novo
+# (senão um teste que desliga o limite vazaria para o seguinte).
+_run_original = unittest.TestCase.run
+
+
+def _run_com_limite_ligado(self, result=None):  # noqa: ANN001
+    server.iniciar_limite_seguranca()
+    return _run_original(self, result)
+
+
+unittest.TestCase.run = _run_com_limite_ligado

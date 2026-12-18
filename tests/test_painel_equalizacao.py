@@ -66,8 +66,7 @@ class TesteHtmlEqualizacao(unittest.TestCase):
     def test_textos_para_leigo(self) -> None:
         for texto in (
             "Grave deixa a voz mais encorpada; Médio, mais presente; Agudo, mais nítida; Reforço deixa tudo mais alto.",
-            "A proteção dos amplificadores continua: mesmo com o reforço no máximo, a voz não passa do limite de segurança.",
-            "A equalização só funciona com o limitador ligado.",
+            "Com o limite de segurança ligado, mesmo com o reforço no máximo a voz não passa do limite. Sem o limite, cuidado: ajustes altos distorcem.",
             "Para ouvir o resultado, use o Teste das caixas ou faça um anúncio.",
             "Restaurar padrão",
         ):
@@ -84,7 +83,7 @@ class TesteHtmlEqualizacao(unittest.TestCase):
 
 class TesteJsEqualizacao(unittest.TestCase):
     def test_usa_pode_voz_volume(self) -> None:
-        self.assertIn("const on = voz.carregada && podeVozVolume() && limitadorOn;", _funcao("eqHabilitar"))
+        self.assertIn("const on = voz.carregada && podeVozVolume();", _funcao("eqHabilitar"))
         self.assertIn('panelEq.classList.toggle("perm-off", !podeVozVolume())', JS)
         self.assertIn('tabEq.classList.toggle("perm-off", !podeVozVolume())', JS)
         self.assertIn('name === "eq" && podeVozVolume()', JS)
@@ -126,12 +125,11 @@ class TesteJsEqualizacao(unittest.TestCase):
         self.assertIn('"+"', f)
         self.assertIn('" dB"', f)
 
-    def test_limitador_desligado_desabilita_e_avisa(self) -> None:
+    def test_limitador_desligado_nao_desabilita_e_avisa(self) -> None:
         f = _funcao("eqHabilitar")
-        self.assertIn("limitadorSwitch.checked", f)
+        self.assertNotIn("limitador", f.lower())
         self.assertIn("range.disabled = !on", f)
-        self.assertIn("eqLimitadorOff.hidden = limitadorOn", f)
-        self.assertIn("eqHabilitar();", _funcao("updateLimitador"))
+        self.assertIn("eqLimitadorOff.hidden = !perigo", _funcao("updateLimitador"))
         self.assertIn("eqHabilitar();", _funcao("vozHabilitar"))
 
     def test_estado_vem_do_get_e_volta_no_erro(self) -> None:
