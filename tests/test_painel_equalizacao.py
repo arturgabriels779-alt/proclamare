@@ -129,7 +129,7 @@ class TesteJsEqualizacao(unittest.TestCase):
         f = _funcao("eqHabilitar")
         self.assertNotIn("limitador", f.lower())
         self.assertIn("range.disabled = !on", f)
-        self.assertIn("eqLimitadorOff.hidden = !desligado", _funcao("updateLimitador"))
+        self.assertIn("eqLimitadorOff.hidden = !perigo", _funcao("updateLimitador"))
         self.assertIn("eqHabilitar();", _funcao("vozHabilitar"))
 
     def test_estado_vem_do_get_e_volta_no_erro(self) -> None:

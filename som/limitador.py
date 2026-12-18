@@ -146,8 +146,12 @@ def _coeficientes(taxa: int, ganho: float = 1.0) -> tuple[float, float, float, f
 
 def _processar_sem_teto(amostras: array, taxa: int, eq: Equalizacao) -> array:
     """v2.8.14: só EQ (bandas, se a taxa >= `LIMITADOR_TAXA_MIN`) + reforço linear; SEM passa-baixa e SEM limitador de pico. O corte duro
-    em +-32767 é a única trava (nunca estoura o int16)."""
+    em +-32767 é a única trava (nunca estoura o int16). Taxa < `LIMITADOR_TAXA_MIN`: cópia da fala (ignora EQ e reforço), como o caminho
+    COM teto, que nessa taxa também não aplica a EQ nem o reforço."""
     saida = array("h", bytes(2 * len(amostras)))
+    if taxa < LIMITADOR_TAXA_MIN:
+        saida[:] = amostras
+        return saida
     ganho = 10.0 ** (eq.reforco / 20.0)
     liga_g, liga_m, liga_a = ((bool(eq.grave), bool(eq.medio), bool(eq.agudo)) if taxa >= LIMITADOR_TAXA_MIN
                               else (False, False, False))

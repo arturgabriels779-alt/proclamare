@@ -462,6 +462,12 @@ Contrato v2.8.14 (Limite de segurança com confirmação; PEDIDO EXPLÍCITO do A
   só com o corte duro no fundo de escala do int16 (`com_teto=False` em som/limitador.py). A EQ deixa de depender do limitador.
   RISCO (avisado no painel e no GUIA): distorção e dano a amplificadores e tweeters. Esta é a única exceção à regra "nunca subir o
   teto/_PICO sem pedido explícito". Testes: tests/test_limite_seguranca.py.
+  No INÍCIO do processo (`main`, `limpar_limitador_legado`) a chave legada também é removida, sob o `_config_lock`, sem regravar se ela não existe.
+  Toda gravação de `voz_loja` no config (POST /api/voz e a migração dos volumes) REMOVE a chave `limitador` legada (rollback para a v2.8.13
+  não a ressuscita). A auditoria da transição é gravada sob o `_config_lock` (a ordem do log = a ordem das mudanças). Abaixo de
+  `LIMITADOR_TAXA_MIN` o caminho sem teto copia a fala (ignora EQ e reforço), igual ao caminho com teto.
+  LIMITAÇÕES CONHECIDAS (aceitas; o pior caso é o limite continuar ligado): o `voz_loja()` lê o config e a memória em momentos distintos
+  (snapshot pode misturar os dois), e se o processo cair entre gravar o config e mudar a memória o commit fica parcial.
 
 Contrato v2.8.8 (Limitador da voz; segurança preventiva: mais segurança para as caixas e os amplificadores)
 ------------------------------------------------------------------
@@ -5146,6 +5152,7 @@ def _migrar_volumes_gravados() -> None:
             bruto = dict(cfg.get("voz_loja")) if isinstance(cfg.get("voz_loja"), dict) else None
             antes = dict(bruto) if bruto is not None else {}
             if bruto is not None and _rebaixar_volumes(bruto):
+                bruto.pop("limitador", None)   # v2.8.14 (rollback): o legado não pode ressuscitar numa v2.8.13; toda reescrita de voz_loja o remove
                 cfg["voz_loja"] = bruto
                 _gravar_config_atomico(cfg)
                 if any(bruto.get(c) != antes.get(c) for c in ("aviso_volume", "voz_volume")):
@@ -5185,6 +5192,24 @@ def _definir_limite_seguranca(ligado: bool) -> bool:
 def iniciar_limite_seguranca() -> None:
     """Estado de um início de processo: SEMPRE ligado (o config.json antigo é ignorado)."""
     _definir_limite_seguranca(True)
+
+
+def limpar_limitador_legado() -> bool:
+    """v2.8.14 (rollback): no início do processo remove o `limitador` legado de `voz_loja` no config.json (independente do marcador
+    `aviso_som_v`), para um downgrade à v2.8.13 não ressuscitar "desligado". Sob o `_config_lock`; sem a chave não regrava o arquivo;
+    config ausente/ilegível ou falha de gravação = log e segue (nunca derruba o início). Devolve True se regravou."""
+    try:
+        with _config_lock:
+            cfg = load_config()
+            voz = cfg.get("voz_loja")
+            if not isinstance(voz, dict) or "limitador" not in voz:
+                return False
+            cfg["voz_loja"] = {k: v for k, v in voz.items() if k != "limitador"}
+            _gravar_config_atomico(cfg)
+            return True
+    except Exception as exc:  # noqa: BLE001
+        log.warning("Não foi possível limpar o limitador legado do config (%s); segue assim.", type(exc).__name__)
+        return False
 
 
 def voz_loja() -> dict[str, Any]:
@@ -7818,7 +7843,7 @@ def voz_salvar() -> Response:
             return _resp_sem_permissao("voz")
         atual = voz_loja()
         atual.pop("definida")
-        atual.pop("limitador")   # v2.8.14: nunca mais gravado no config
+        atual.pop("limitador")   # v2.8.14: nunca mais gravado no config (`atual` é remontado só com as chaves conhecidas: o legado some a cada gravação)
         travar_antes = atual["travar_gerentes"]
         if corpo:   # só limitador no corpo = nada a gravar no config
             atual.update(corpo)
@@ -7827,13 +7852,13 @@ def voz_salvar() -> Response:
             cfg["voz_loja"] = atual
             _gravar_config_atomico(cfg)
         limite_antes = _definir_limite_seguranca(limitador_novo) if limitador_novo is not None else None   # só depois de gravar
+        if limitador_novo is not None and limite_antes != limitador_novo:   # v2.8.14: só quando o estado muda; DENTRO do lock: a ordem do log = a ordem das mudanças
+            auditar("limite_seguranca_religado" if limitador_novo else "limite_seguranca_desligado", conta=_conta_auditoria())
     for c in CAMPOS_VOLUME_LOJA:   # v2.8.7: volume acima de 70 (segunda trava) fica na trilha, só números
         if c in corpo and corpo[c] > VOLUME_TETO_SEGURO:
             auditar("volume_alto", onde=c, valor=corpo[c], conta=_conta_auditoria())
     if "travar_gerentes" in corpo and corpo["travar_gerentes"] != travar_antes:   # v2.8.10: só quando o valor muda
         auditar("voz_travar_gerentes", valor=int(corpo["travar_gerentes"]), conta=_conta_auditoria())
-    if limitador_novo is not None and limite_antes != limitador_novo:   # v2.8.14: só quando o estado muda
-        auditar("limite_seguranca_religado" if limitador_novo else "limite_seguranca_desligado", conta=_conta_auditoria())
     # só quantos campos (+ o volume do aviso, um número sem texto de ninguém)
     auditar("voz_salvar", campos=len(corpo) + (limitador_novo is not None), conta=_conta_auditoria(),
             **{c: corpo[c] for c in (*CAMPOS_VOLUME_LOJA, *CAMPOS_EQ) if c in corpo},   # só números (v2.8.13: + equalização)
@@ -13686,6 +13711,8 @@ def main() -> None:
         log.error("Não foi possível escutar em %r porta %s (%s). A porta já está em uso?",
                   host, PORT, exc.strerror or type(exc).__name__)
         sys.exit(1)
+    # v2.8.14: só o dono da porta grava o config (uma 2ª instância que falha no bind não pode atropelar a ativa)
+    limpar_limitador_legado()
 
     global _servidor_ativo
     _servidor_ativo = servidor   # v2.5: a rota "Desligar" acorda e interrompe este servidor

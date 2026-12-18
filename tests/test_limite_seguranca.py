@@ -130,8 +130,96 @@ class TestRotaLimite(tpm.BasePermissoes):
         self.assertNotIn("confirmar", texto)
 
 
+    def test_legado_limitador_some_ao_gravar_voz_loja(self) -> None:
+        cfg = server.load_config()
+        cfg["voz_loja"] = {"limitador": False, "voz_volume": 40, "aviso_som_v": 2}
+        server.save_config(cfg)
+        r = self.voz("adm", {"velocidade": 7})
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+        self.assertNotIn("limitador", config_gravado()["voz_loja"])
+        self.assertEqual(config_gravado()["voz_loja"]["velocidade"], 7)
+
+    def test_legado_limitador_some_na_migracao_dos_volumes(self) -> None:
+        cfg = server.load_config()
+        cfg["voz_loja"] = {"limitador": False, "voz_volume": 90}   # sem o marcador: a migração roda
+        server.save_config(cfg)
+        server._migracao_proxima_tentativa = 0.0
+        server.voz_loja()
+        gravado = config_gravado()["voz_loja"]
+        self.assertNotIn("limitador", gravado)
+        self.assertEqual(gravado["voz_volume"], 50)
+
+    def test_auditoria_da_transicao_sai_sob_o_config_lock(self) -> None:
+        import threading
+        sob_lock: list[bool] = []
+        original = server.auditar
+
+        def espiao(acao: str, **campos: Any) -> None:
+            if acao.startswith("limite_seguranca_"):
+                resultado: list[bool] = []
+                t = threading.Thread(target=lambda: resultado.append(server._config_lock.acquire(blocking=False)))
+                t.start()
+                t.join()
+                if resultado and resultado[0]:
+                    server._config_lock.release()
+                sob_lock.append(not resultado[0])   # outra thread não conseguiu pegar = o lock estava ocupado por nós
+            original(acao, **campos)
+
+        with mock.patch.object(server, "auditar", espiao):
+            self.voz("adm", CONFIRMA)
+            self.voz("adm", {"limitador": True})
+        self.assertEqual(sob_lock, [True, True])
+
+
 def pico(x: array) -> int:
     return max((abs(v) for v in x), default=0)
+
+
+class TestLimpezaDeInicio(unittest.TestCase):
+    def setUp(self) -> None:
+        self._ant = server.CONFIG_PATH.read_bytes() if server.CONFIG_PATH.exists() else None
+        self.addCleanup(self._restaurar)
+
+    def _restaurar(self) -> None:
+        if self._ant is None:
+            server.CONFIG_PATH.unlink(missing_ok=True)
+        else:
+            server.CONFIG_PATH.write_bytes(self._ant)
+        server.load_config()
+
+    def test_remove_a_chave_legada_e_preserva_o_resto(self) -> None:
+        cfg = server.load_config()
+        cfg["voz_loja"] = {"limitador": False, "voz_volume": 40, "velocidade": 5, "aviso_som_v": 2}
+        cfg["outra_chave"] = {"x": 1}
+        server.save_config(cfg)
+        self.assertTrue(server.limpar_limitador_legado())
+        gravado = config_gravado()
+        self.assertEqual(gravado["voz_loja"], {"voz_volume": 40, "velocidade": 5, "aviso_som_v": 2})
+        self.assertEqual(gravado["outra_chave"], {"x": 1})
+
+    def test_sem_a_chave_nao_regrava(self) -> None:
+        cfg = server.load_config()
+        cfg["voz_loja"] = {"voz_volume": 40, "aviso_som_v": 2}
+        server.save_config(cfg)
+        with mock.patch.object(server, "_gravar_config_atomico") as grava:
+            self.assertFalse(server.limpar_limitador_legado())
+        grava.assert_not_called()
+
+    def test_config_ausente_ou_gravacao_falha_nao_levanta(self) -> None:
+        server.CONFIG_PATH.unlink(missing_ok=True)
+        server.load_config()
+        self.assertFalse(server.limpar_limitador_legado())
+        cfg = {"voz_loja": {"limitador": False}}
+        with mock.patch.object(server, "load_config", return_value=cfg), \
+                mock.patch.object(server, "_gravar_config_atomico", side_effect=OSError("disco")):
+            self.assertFalse(server.limpar_limitador_legado())
+
+    def test_main_chama_a_limpeza_depois_da_checagem_de_isolamento(self) -> None:
+        import inspect
+        fonte = inspect.getsource(server.main)
+        self.assertLess(fonte.index("_recusa_sob_isolamento("), fonte.index("limpar_limitador_legado()"))
+        # e só depois do bind: uma 2ª instância que falha ao escutar na porta não grava o config da ativa
+        self.assertLess(fonte.index("servidor = criar()"), fonte.index("limpar_limitador_legado()"))
 
 
 class TestNasceLigado(unittest.TestCase):
@@ -182,6 +270,15 @@ class TestDsp(unittest.TestCase):
         base = lim.processar_mono(self.forte, 22050, None, com_teto=False)
         com_eq = lim.processar_mono(self.forte, 22050, lim.Equalizacao(0, 12, 0, 0), com_teto=False)
         self.assertGreater(pico(com_eq), pico(base))
+
+    def test_taxa_abaixo_da_minima_sem_teto_copia_a_fala_e_ignora_eq_e_reforco(self) -> None:
+        taxa = lim.LIMITADOR_TAXA_MIN - 1000
+        fala = tl.seno(1000, 0.9, taxa, 0.1)
+        eq = lim.Equalizacao(12, 12, 12, 12)
+        self.assertEqual(list(lim.processar_mono(fala, taxa, eq, com_teto=False)), list(fala))
+        self.assertEqual(list(lim.processar_mono(array("h"), taxa, eq, com_teto=False)), [])
+        # o caminho COM teto também ignora EQ e reforço nessa taxa: só o teto de pico
+        self.assertEqual(list(lim.processar_mono(fala, taxa, eq)), list(lim.processar_mono(fala, taxa, None)))
 
     def test_com_teto_invalido(self) -> None:
         with self.assertRaises(ValueError):
