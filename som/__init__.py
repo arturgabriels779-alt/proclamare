@@ -45,7 +45,9 @@ TESTES_MAX = 256
 # Alertas que o serviço calcula sozinho a partir do cache (a vigia, na etapa 2, só
 # precisa atualizar o cache). Os demais entram por `definir_alerta`.
 ALERTAS_DERIVADOS = ("saida_ausente", "saida_mutada", "volume_zero", "saida_em_uso_exclusivo",
-                     "padrao_windows_mudou", "motor_contaminado")
+                     "padrao_windows_mudou", "motor_contaminado", "nenhuma_saida_conectada")
+MENSAGEM_NENHUMA_SAIDA = ("Nenhuma caixa de som está conectada a este computador. A música e os anúncios "
+                         "não vão sair: confira o cabo do amplificador ou se a caixa está ligada.")
 ALERTAS_EXTERNOS = ("anuncio_sem_sinal", "silencio", "saida_mudou", "usb_mudou_retestar",
                     "saida_alterada_remoto")
 
@@ -121,6 +123,7 @@ class SomService:
         self._parando = False
         self._disp: bool | None = None                # disponibilidade confirmada (None = ainda não sei)
         self._inventario_pronto = False               # 1ª varredura local já publicou (ou falhou)
+        self._inventario_local_ok = False             # última enumeração local FOI bem-sucedida (só ela habilita nenhuma_saida_conectada)
         self._motor = motor
         self._vigia: Vigia | None = None
         self._vigia_backend = vigia_backend
@@ -323,6 +326,7 @@ class SomService:
             self._padrao_sid = resultado.padrao_sid
             self._sdl_ok = bool(getattr(resultado, "sdl_ok", False))
             self._inventario_pronto = True
+            self._inventario_local_ok = True
         self.publicar()
         self.avaliar_mudancas()      # saída aprovada que sumiu + outra parecida = alerta/suspensão
 
@@ -400,6 +404,8 @@ class SomService:
         ativos: dict[str, str] = {}
         if not self._motor_ok:   # sempre visível: o monitor desligado não esconde o áudio travado
             ativos["motor_contaminado"] = "O Proclamare precisa ser reiniciado (áudio travado)."
+        if self._nenhuma_saida_conectada():
+            ativos["nenhuma_saida_conectada"] = MENSAGEM_NENHUMA_SAIDA
         if som is not None and som["monitor"]["ativo"] and self._inventario_pronto:
             # antes da 1ª varredura o cache está vazio: não dá para dizer "ausente" (falso alarme)
             self._alertas_da_saida(som, ativos)
@@ -411,6 +417,20 @@ class SomService:
             novos[codigo] = {"codigo": codigo, "mensagem": mensagem,
                              "desde": anterior["desde"] if anterior else agora}
         self._alertas = novos
+
+    def _nenhuma_saida_conectada(self) -> bool:
+        """
+        (Com o lock) True quando a 1ª varredura já publicou e NENHUMA saída física do PC (local ou
+        Bluetooth) está conectada. Vale sem a chave "som" e com o monitor desligado (como o
+        motor_contaminado). Mutada ou com volume 0 CONTA como conectada (têm alerta próprio);
+        Spotify Connect/Cast/DLNA etc. nunca contam: não são caixas ligadas a este computador.
+        """
+        if not self._inventario_local_ok or self._disp is False:
+            return False        # sem enumeração local bem-sucedida o cache vazio seria falso alarme
+        return not any(
+            s.tipo in ("local", "bluetooth")
+            and s.estado_dispositivo not in ("ausente", "desconectada", "nao_suportada")
+            for s in self._descobertas.values())
 
     def _alertas_da_saida(self, som: dict, ativos: dict[str, str]) -> None:
         sid = som["saida_anuncio"]
@@ -495,6 +515,8 @@ class SomService:
                     resultado = self._adaptador_local().varrer()
                 except Exception as exc:  # noqa: BLE001 - detalhe só no log do servidor
                     log.warning("Falha ao varrer as saídas locais (%s).", type(exc).__name__, exc_info=True)
+                    with self._lock:
+                        self._inventario_local_ok = False     # cache de antes não é confiável
                     self._marcar_inventario_pronto()
                 else:
                     with self._lock:

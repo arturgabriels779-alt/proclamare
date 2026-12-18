@@ -515,5 +515,52 @@ class TesteModoPin(BaseContas):
             self.assertIsNone(server._exigir_permissao())
 
 
+# ---------------------------------------------------------------------------------------------
+# v2.8.12: /api/som/estado filtrado para quem não tem a capacidade `som`
+# ---------------------------------------------------------------------------------------------
+class TesteSomEstadoFiltrado(BasePermissoes):
+    def setUp(self) -> None:
+        super().setUp()
+        server.SOM.definir_alerta("saida_alterada_remoto", "Saída de anúncio alterada por aparelho remoto (IP 192.168.0.50)")
+        server.SOM.definir_alerta("silencio", "Sem sinal")
+        p = mock.patch.object(server.SOM, "_inventario_local_ok", True)
+        p.start()
+        self.addCleanup(p.stop)
+        server.SOM.publicar()
+
+    def estado(self, perfil: str, local: bool) -> Any:
+        token = (self.local if local else self.rede)[perfil]
+        return self.chamar("GET", "/api/som/estado", token, local=local)
+
+    def test_gerente_recebe_so_o_aviso_novo(self) -> None:
+        for local in (True, False):
+            with self.subTest(local=local):
+                r = self.estado("gerente", local)
+                self.assertEqual(r.status_code, 200)
+                corpo = r.get_json()
+                self.assertEqual(set(corpo), {"versao", "geracao", "disponivel", "motor_ok", "alertas",
+                                              "anuncio_em_andamento"})
+                self.assertIsInstance(corpo["disponivel"], bool)
+                self.assertEqual([a["codigo"] for a in corpo["alertas"]], ["nenhuma_saida_conectada"])
+                self.assertEqual(set(corpo["alertas"][0]), {"codigo", "mensagem", "desde"})
+                texto = r.get_data(as_text=True)
+                for proibido in ("192.168.0.50", "saida_anuncio", "padrao_windows", "preferencias", "silencio"):
+                    self.assertNotIn(proibido, texto)
+
+    def test_adm_recebe_tudo_como_antes(self) -> None:
+        for local in (True, False):
+            with self.subTest(local=local):
+                corpo = self.estado("adm", local).get_json()
+                self.assertIn("saida_anuncio", corpo)
+                self.assertIn("padrao_windows", corpo)
+                self.assertIn("preferencias", corpo)
+                codigos = {a["codigo"] for a in corpo["alertas"]}
+                self.assertEqual(codigos, {"nenhuma_saida_conectada", "saida_alterada_remoto", "silencio"})
+
+    def test_funcionario_segue_403(self) -> None:
+        for local in (True, False):
+            self.assert_negado(self.estado("funcionario", local))
+
+
 if __name__ == "__main__":
     unittest.main()

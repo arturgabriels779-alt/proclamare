@@ -1,5 +1,5 @@
 """
-Proclamare — servidor local (v2.8.11 "Mensagens prontas em mineirês leve"; v2.8.10 "Teste das caixas em loop; trava da sineta em 30%"; v2.8.9 "Vozes Seraphina e Remy; Antônio saiu"; v2.8.8 "Limitador da voz"; v2.8.7 "Segurança do som"; v2.8.6 "Sinetas suaves"; v2.8.5 "Volume da voz"; v2.8.4 "Volume do aviso"; v2.8.3 "Atualizador: ignora ZIP antigo"; v2.8.2 "Nome das músicas = nome do arquivo"; v2.8.1 "Aviso Avião (ding-dong)"; v2.8 "Aviso sonoro, contas e perfis"; v2.7.1 "Segurança"; v2.7 "Salvar playlists"; v2.6 "Listas" e "Programação"; v2.5 "Mensagens e Desligar"; base v2.4.2 "Spotify", v2.4.1 "tempo da música", v2.4 "Minhas músicas", v2.3 saídas de som, v2.2.1 e v2.2 com PIN)
+Proclamare — servidor local (v2.8.12 "Aviso: nenhuma caixa de som conectada"; v2.8.11 "Mensagens prontas em mineirês leve"; v2.8.10 "Teste das caixas em loop; trava da sineta em 30%"; v2.8.9 "Vozes Seraphina e Remy; Antônio saiu"; v2.8.8 "Limitador da voz"; v2.8.7 "Segurança do som"; v2.8.6 "Sinetas suaves"; v2.8.5 "Volume da voz"; v2.8.4 "Volume do aviso"; v2.8.3 "Atualizador: ignora ZIP antigo"; v2.8.2 "Nome das músicas = nome do arquivo"; v2.8.1 "Aviso Avião (ding-dong)"; v2.8 "Aviso sonoro, contas e perfis"; v2.7.1 "Segurança"; v2.7 "Salvar playlists"; v2.6 "Listas" e "Programação"; v2.5 "Mensagens e Desligar"; base v2.4.2 "Spotify", v2.4.1 "tempo da música", v2.4 "Minhas músicas", v2.3 saídas de som, v2.2.1 e v2.2 com PIN)
 =========================================================================
 Backend Flask que roda no computador ligado ao amplificador/caixas de som
 da loja. Serve a interface (static/) e cuida de três coisas:
@@ -1177,6 +1177,10 @@ Contrato v2.3 (F1: saídas de som)
     POST: JSON (415) e Origin do mesmo host (403); esquema estrito (chave desconhecida
     em qualquer nível = 400). Erros: {"ok": false, "error", "erro", "codigo"?}.
   * GET  /api/som/estado       tile: motor_ok, saida_anuncio, padrao_windows, alertas, preferencias...
+                               (alertas = [{codigo, mensagem, desde}]; v2.8.12: "nenhuma_saida_conectada" é derivado e
+                               vale mesmo sem a chave "som" e com o monitor desligado)
+                               MODO CONTAS sem a capacidade `som` (gerente): só {versao, geracao, disponivel, motor_ok,
+                               alertas (apenas nenhuma_saida_conectada), anuncio_em_andamento}; modo PIN: visão completa
   * GET  /api/som/saidas       lista de saídas (visão com lista branca; sem IDs internos)
   * POST /api/som/descobrir    {"tipos": ["local","spotify"]} -> 202 (varredura em 2º plano)
   * POST /api/som/saida        {"sid", aprovada?, apelido?, confirmada?, esquecer?,
@@ -8196,8 +8200,21 @@ SOM = som_pkg.SomService(
 
 @app.get("/api/som/estado")
 def som_estado() -> Response:
-    """Estado para o tile (poll de 10 s). Só lê o cache."""
-    return jsonify(SOM.estado_publico(anuncio_em_andamento=_anuncio_lock.locked()))
+    """
+    Estado para o tile (poll de 10 s). Só lê o cache. v2.8.12: em MODO CONTAS, quem não tem a capacidade `som`
+    (gerente: só `musica`) recebe a visão mínima {versao, geracao, disponivel, motor_ok, alertas (SÓ
+    nenhuma_saida_conectada), anuncio_em_andamento}: sem saida_anuncio, padrao_windows, preferencias nem os outros
+    alertas (saida_alterada_remoto leva o IP de um aparelho). Modo PIN: o comportamento de sempre (visão completa
+    para quem já passa pela rota). A permissão da rota continua `musica`.
+    """
+    estado = SOM.estado_publico(anuncio_em_andamento=_anuncio_lock.locked())
+    if modo_contas() and not _perfil_pode("som"):
+        estado = {
+            "versao": estado["versao"], "geracao": estado["geracao"], "disponivel": estado["disponivel"],
+            "motor_ok": estado["motor_ok"], "anuncio_em_andamento": estado["anuncio_em_andamento"],
+            "alertas": [a for a in estado["alertas"] if a.get("codigo") == "nenhuma_saida_conectada"],
+        }
+    return jsonify(estado)
 
 
 @app.get("/api/som/saidas")

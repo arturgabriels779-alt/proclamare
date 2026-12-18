@@ -79,7 +79,7 @@ Recomendações preventivas, para dar mais segurança e vida útil às caixas e 
 - O som sempre sai no computador ligado ao amplificador; **qualquer PC, tablet ou celular** da rede local abre o painel no navegador, sem instalar nada.
 - **Cada pessoa entra com usuário e senha** (v2.8), com o perfil dela: funcionário, gerente ou administrador (veja "Primeiro acesso" abaixo). Antes de existir a primeira conta, os outros aparelhos pedem um **PIN** (6 a 8 números, definido no PC da loja em Configurações → Acesso pela rede, ou por `python server.py --definir-pin`); sem PIN definido, o acesso pela rede fica desligado.
 - Indicadores ao vivo: servidor online, anúncio no ar, Spotify conectado, tocador do YouTube ativo.
-- **Som da loja:** reconhece tudo o que está ligado ao PC e garante que o anúncio saiu no lugar certo — você testa a saída com um bipe, e o painel avisa se o padrão do Windows mudou, se a saída está mutada ou em 0%, ou se outro app a tomou (seção "Som da loja" do [guia](docs/GUIA.md)).
+- **Som da loja:** reconhece tudo o que está ligado ao PC e garante que o anúncio saiu no lugar certo — você testa a saída com um bipe, e o painel avisa se o padrão do Windows mudou, se a saída está mutada ou em 0%, ou se outro app a tomou (seção "Som da loja" do [guia](docs/GUIA.md)). Se **nenhuma caixa de som estiver conectada ao PC** (cabo solto ou no conector errado), o administrador e o gerente veem um aviso vermelho com o passo a passo (v2.8.12).
 
 ### 🎨 Interface
 - Layout **Bento Grid** limpo, inspirado no estilo Apple.
