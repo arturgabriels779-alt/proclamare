@@ -151,6 +151,7 @@ class TestDspEq(unittest.TestCase):
     def test_taxa_baixa_ignora_a_eq(self) -> None:
         x = tl.seno(1000, 0.4, 8000, 0.3)
         self.assertEqual(lim.processar_mono(x, 8000, E(12, 12, 12, 12)).tobytes(), lim.processar_mono(x, 8000).tobytes())
+        self.assertGreater(max(lim.processar_mono(x, 8000, E(12, 12, 12, 12))), 0)
         self.assertLessEqual(max(lim.processar_mono(tl.seno(1000, 0.9, 8000, 0.3), 8000, E(12, 12, 12, 12))), TETO)
 
     def test_vazio_e_um_ponto(self) -> None:
@@ -161,6 +162,12 @@ class TestDspEq(unittest.TestCase):
         x = tl.seno(1000, 0.1, TAXA, 0.05)
         for ruim in (E(13, 0, 0, 0), E(0, -13, 0, 0), E(0, 0, 13, 0), E(0, 0, 0, 13), E(0, 0, 0, -1), E(True, 0, 0, 0),
                      E(1.0, 0, 0, 0), E("1", 0, 0, 0), (1, 2, 3), (0, 0, 0)):
+            with self.subTest(eq=ruim), self.assertRaises(ValueError):
+                lim.processar_mono(x, TAXA, ruim)
+
+    def test_eq_nao_iteravel_e_valueerror(self) -> None:
+        x = tl.seno(1000, 0.1, TAXA, 0.05)
+        for ruim in (5, object()):
             with self.subTest(eq=ruim), self.assertRaises(ValueError):
                 lim.processar_mono(x, TAXA, ruim)
 

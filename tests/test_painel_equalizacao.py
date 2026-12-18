@@ -100,8 +100,18 @@ class TesteJsEqualizacao(unittest.TestCase):
     def test_salva_ao_soltar_pelo_caminho_serializado(self) -> None:
         self.assertIn('range.addEventListener("change"', JS)
         self.assertIn("vozAgendar({ [campo]: n })", JS)
-        self.assertIn('range.addEventListener("input", () => eqRotulo(campo))', JS)
+        self.assertIn('range.addEventListener("input", () => {', JS)
         self.assertNotIn('postJSON("/api/voz", { eq_', JS)
+
+    def test_arrasto_protege_o_range_do_vozaplicar(self) -> None:
+        self.assertIn("const eqArrastando = new Set();", JS)
+        ini = JS.index('range.addEventListener("input"')
+        bloco = JS[ini:JS.index("\n  }\n", ini)]
+        for evento in ("input", "blur", "change"):
+            self.assertIn(f'range.addEventListener("{evento}"', bloco)
+        self.assertIn("eqArrastando.add(campo)", bloco)
+        self.assertEqual(2, bloco.count("eqArrastando.delete(campo)"))
+        self.assertIn("range.value = String(voz[campo])", bloco)
 
     def test_restaurar_padrao_zera_as_quatro(self) -> None:
         ini = JS.index('eqReset.addEventListener("click"')
@@ -125,7 +135,7 @@ class TesteJsEqualizacao(unittest.TestCase):
         self.assertIn("eqHabilitar();", _funcao("vozHabilitar"))
 
     def test_estado_vem_do_get_e_volta_no_erro(self) -> None:
-        self.assertIn("eqValido(campo, v[campo]) && !vozCampoPendente(campo)", _funcao("vozAplicar"))
+        self.assertIn("eqValido(campo, v[campo]) && !vozCampoPendente(campo) && !eqArrastando.has(campo)", _funcao("vozAplicar"))
         self.assertIn("campo in corpo && !vozCampoPendente(campo)", _funcao("vozGravar"))
 
     def test_sem_innerhtml_nas_funcoes_novas(self) -> None:

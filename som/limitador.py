@@ -76,7 +76,10 @@ def _validar_eq(eq: Equalizacao | None) -> Equalizacao:
     """None = neutra. ValueError se algum valor não é int (nem bool) na faixa (defesa: o servidor já valida)."""
     if eq is None:
         return EQ_NEUTRA
-    valores = tuple(eq)
+    try:
+        valores = tuple(eq)
+    except TypeError:
+        raise ValueError("equalização inválida") from None
     if len(valores) != 4 or any(type(v) is not int for v in valores):
         raise ValueError("equalização inválida")
     for v in valores[:3]:

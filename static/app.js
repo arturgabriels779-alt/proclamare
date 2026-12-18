@@ -1205,6 +1205,8 @@
   let vozRetry = 0;
   let vozOuvindo = false;
 
+  /** Campos da equalização que o ADM está arrastando (input sem change/blur): nenhuma resposta do servidor mexe neles. */
+  const eqArrastando = new Set();
   /** Gravação a caminho (debounce, pendente ou POST em andamento): a releitura periódica espera. */
   const vozOcupada = () => vozTimer !== null || vozEnviando !== null || Object.keys(vozPend).length > 0;
   /** O campo tem mudança do usuário que o servidor ainda não confirmou: nenhuma resposta o sobrescreve. */
@@ -1254,7 +1256,10 @@
   function eqHabilitar() {
     const limitadorOn = limitadorSwitch.checked;
     const on = voz.carregada && podeVozVolume() && limitadorOn;
-    for (const campo of Object.keys(EQ_CAMPOS)) EQ_CAMPOS[campo].range.disabled = !on;
+    for (const campo of Object.keys(EQ_CAMPOS)) {
+      EQ_CAMPOS[campo].range.disabled = !on;
+      if (!on) eqArrastando.delete(campo); // desabilitado no meio do arraste: o blur pode não vir
+    }
     eqReset.disabled = !on;
     eqLimitadorOff.hidden = limitadorOn;
   }
@@ -1328,7 +1333,7 @@
       volTravaLiberarAte(agendadoVolTrava, v.agendado_volume);
     }
     for (const campo of Object.keys(EQ_CAMPOS)) {
-      if (eqValido(campo, v[campo]) && !vozCampoPendente(campo)) {
+      if (eqValido(campo, v[campo]) && !vozCampoPendente(campo) && !eqArrastando.has(campo)) {
         voz[campo] = v[campo];
         if (EQ_CAMPOS[campo].range.value !== String(v[campo])) EQ_CAMPOS[campo].range.value = String(v[campo]);
       }
@@ -1649,8 +1654,19 @@
   // manda um por vez, então arrastar vários controles seguidos não estoura o limite de taxa.
   for (const campo of Object.keys(EQ_CAMPOS)) {
     const { range } = EQ_CAMPOS[campo];
-    range.addEventListener("input", () => eqRotulo(campo));
+    range.addEventListener("input", () => {
+      eqArrastando.add(campo);
+      eqRotulo(campo);
+    });
+    range.addEventListener("blur", () => {
+      if (!eqArrastando.delete(campo)) return;
+      if (eqValido(campo, voz[campo]) && !vozCampoPendente(campo)) {
+        range.value = String(voz[campo]);
+        eqRotulo(campo);
+      }
+    });
     range.addEventListener("change", () => {
+      eqArrastando.delete(campo);
       const n = Number(range.value);
       if (eqValido(campo, n) && (n !== voz[campo] || vozCampoPendente(campo))) vozAgendar({ [campo]: n });
     });
