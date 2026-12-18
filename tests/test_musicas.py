@@ -487,6 +487,7 @@ class TestVarredura(BaseMusicas):
             self.varrer()
             self.assertEqual(contagem["n"], primeira)         # nada mudou: sem reler
             caminho.write_bytes(am.mp3_bytes(60))
+            self.envelhecer(caminho)                         # mtime "agora" = cópia em andamento: a varredura pularia
             self.varrer()
             self.assertGreater(contagem["n"], primeira)       # tamanho mudou: relê
 

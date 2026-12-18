@@ -52,6 +52,9 @@ Recomendações preventivas, para dar mais segurança e vida útil às caixas e 
   baixar o volume da voz. Vale para todo anúncio (digitado, Mensagens prontas, Programação e "Testar caixas"). **Vem
   ligado**; só o administrador liga e desliga, em *Voz da loja*. Se alguma fala não puder ser processada, o painel do
   administrador avisa quantas foram no dia.
+- **Equalização da voz (v2.8.13):** só o administrador, em *Voz da loja*: grave, médio, agudo (−12 a +12 dB) e um
+  "reforço" de volume (0 a +12 dB) para a fala dos anúncios, sempre com o teto de −6 dB do limitador (vale só com o
+  limitador ligado; música e sinetas não mudam).
 - **Volumes separados (v2.8.4-v2.8.7):** volume do aviso sonoro, da voz e dos áudios agendados, só para o
   administrador. Começam em 30% (aviso) e 50% (voz e áudios agendados); a música do Tocador começa em 50%.
 - **Teste das caixas em loop (v2.8.10):** só o administrador escolhe uma Mensagem pronta e ela toca repetidamente

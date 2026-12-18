@@ -53,6 +53,7 @@ class TestePermissoesNoHtml(unittest.TestCase):
         esperado = {
             "panel-music": "musica", "tab-music": "musica", "lamp-spotify": "musica", "lamp-youtube": "musica",
             "panel-prog": "programacao", "tab-prog": "programacao",
+            "panel-eq": "voz_volume", "tab-eq": "voz_volume",
             "btn-test": "voz", "btn-msgs-edit": "mensagens_editar",
             "som-tile": "som", "som-notices": "som", "som-section": "som", "seg-section": "seguranca",
             "btn-spotify-connect": "spotify_config", "btn-power": "desligar",

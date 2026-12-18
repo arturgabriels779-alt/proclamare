@@ -782,6 +782,8 @@
   const panelAnnounce = $("panel-announce");
   const panelMusic = $("panel-music");
   const panelProg = $("panel-prog");
+  const panelEq = $("panel-eq"); // v2.8.13: equalização da voz (só ADM)
+  const tabEq = $("tab-eq");
   // anúncio
   const engineSwitch = $("engine-switch");
   const voiceSelect = $("voice-select");
@@ -1097,7 +1099,7 @@
 
   /** role=tabpanel só vale quando a barra de abas está visível (celular/tablet). */
   function syncTabSemantics() {
-    const tabs = [[panelAnnounce, "tab-announce", "title-announce"], [panelMusic, "tab-music", "title-music"], [panelProg, "tab-prog", "title-prog"]];
+    const tabs = [[panelAnnounce, "tab-announce", "title-announce"], [panelMusic, "tab-music", "title-music"], [panelProg, "tab-prog", "title-prog"], [panelEq, "tab-eq", "title-eq"]];
     // v2.8: a barra some para o funcionário (uma aba só): aí os painéis não são tabpanel de nada
     const comAbas = tabModeMQ.matches && !tabbar.classList.contains("perm-off");
     tabs.forEach(([panel, tabId, titleId]) => {
@@ -1115,9 +1117,9 @@
 
   function setTab(name) {
     // v2.8: aba de uma área que o perfil não vê cai no Anúncio
-    const next = (name === "music" && pode("musica")) || (name === "prog" && pode("programacao")) ? name : "announce";
+    const next = (name === "music" && pode("musica")) || (name === "prog" && pode("programacao")) || (name === "eq" && podeVozVolume()) ? name : "announce";
     activeTab = next;
-    const panels = { announce: panelAnnounce, music: panelMusic, prog: panelProg };
+    const panels = { announce: panelAnnounce, music: panelMusic, prog: panelProg, eq: panelEq };
     const apply = () => {
       for (const key of Object.keys(panels)) panels[key].dataset.active = String(key === next);
       window.scrollTo({ top: 0, behavior: "auto" });
@@ -1162,7 +1164,7 @@
   const VOZ_OUVIR_TIMEOUT_MS = 45000; // > espera do servidor pela thread de áudio: até 2 x 3 s + 0,6 s + 15 s = 21,6 s
   const VOZ_CAMPOS = ["motor", "voz", "velocidade", "aviso"];
   // aviso: o padrão de fábrica do servidor (AVISO_PADRAO, "microfone"); vale só até a 1ª leitura de /api/voz
-  const voz = { motor: "auto", voz: "francisca", velocidade: 0, aviso: "microfone", aviso_volume: 30, voz_volume: 50, agendado_volume: 50, limitador: true, travar_gerentes: false, definida: true, carregada: false };
+  const voz = { motor: "auto", voz: "francisca", velocidade: 0, aviso: "microfone", aviso_volume: 30, voz_volume: 50, agendado_volume: 50, limitador: true, travar_gerentes: false, eq_grave: 0, eq_medio: 0, eq_agudo: 0, eq_reforco: 0, definida: true, carregada: false };
   // v2.8.4: volume da sineta (10..100, passo 10); só o ADM (capacidade aviso_volume; em modo PIN, só o PC das caixas)
   const avisoVolRange = $("aviso-volume-range");
   const avisoVolValue = $("aviso-volume-value");
@@ -1184,6 +1186,16 @@
   const limitadorFalhas = $("limitador-falhas");
   // v2.8.10: trava da voz para gerentes (bool, padrão desligada); MESMA capacidade dos volumes (voz_volume)
   const travarSwitch = $("travar-switch");
+  // v2.8.13: equalização da VOZ (grave/médio/agudo -12..+12 dB, reforço 0..+12 dB, passo 1); MESMA capacidade (voz_volume)
+  const EQ_CAMPOS = {
+    eq_grave: { range: $("eq-grave-range"), valor: $("eq-grave-value"), min: -12, max: 12 },
+    eq_medio: { range: $("eq-medio-range"), valor: $("eq-medio-value"), min: -12, max: 12 },
+    eq_agudo: { range: $("eq-agudo-range"), valor: $("eq-agudo-value"), min: -12, max: 12 },
+    eq_reforco: { range: $("eq-reforco-range"), valor: $("eq-reforco-value"), min: 0, max: 12 },
+  };
+  const eqReset = $("btn-eq-reset");
+  const eqLimitadorOff = $("eq-limitador-off");
+  const eqValido = (c, n) => Number.isInteger(n) && n >= EQ_CAMPOS[c].min && n <= EQ_CAMPOS[c].max;
   const limitadorInfo = { falhas: 0, motivo: null }; // do nível de cima da resposta (só quem tem voz_volume)
   let vozTimer = null; // debounce da gravação
   let vozPend = {}; // mudanças do usuário ainda não enviadas
@@ -1193,6 +1205,8 @@
   let vozRetry = 0;
   let vozOuvindo = false;
 
+  /** Campos da equalização que o ADM está arrastando (input sem change/blur): nenhuma resposta do servidor mexe neles. */
+  const eqArrastando = new Set();
   /** Gravação a caminho (debounce, pendente ou POST em andamento): a releitura periódica espera. */
   const vozOcupada = () => vozTimer !== null || vozEnviando !== null || Object.keys(vozPend).length > 0;
   /** O campo tem mudança do usuário que o servidor ainda não confirmou: nenhuma resposta o sobrescreve. */
@@ -1219,9 +1233,36 @@
     agendadoVolRange.disabled = !on || !podeVozVolume();
     limitadorSwitch.disabled = !on || !podeVozVolume();
     travarSwitch.disabled = !on || !podeVozVolume();
+    eqHabilitar();
     btnAvisoOuvir.disabled = !on || vozOuvindo || !avisoSelect.value || avisoSelect.value === "nenhum";
   }
   vozHabilitar();
+
+  /** v2.8.13: "+3 dB", "0 dB", "\u22124 dB" (sinal de menos tipográfico). */
+  function eqTexto(n) {
+    return (n > 0 ? "+" : n < 0 ? "\u2212" : "") + Math.abs(n) + " dB";
+  }
+
+  /** v2.8.13: atualiza o texto, o preenchimento e o valor lido pelo leitor de tela de um controle da equalização. */
+  function eqRotulo(campo) {
+    const c = EQ_CAMPOS[campo];
+    const n = Number(c.range.value);
+    setText(c.valor, eqTexto(n));
+    c.range.setAttribute("aria-valuetext", eqTexto(n));
+    paintRange(c.range, c.min < 0);
+  }
+
+  /** v2.8.13: controles só com estado carregado, permissão e limitador LIGADO (sem ele a equalização não vale). */
+  function eqHabilitar() {
+    const limitadorOn = limitadorSwitch.checked;
+    const on = voz.carregada && podeVozVolume() && limitadorOn;
+    for (const campo of Object.keys(EQ_CAMPOS)) {
+      EQ_CAMPOS[campo].range.disabled = !on;
+      if (!on) eqArrastando.delete(campo); // desabilitado no meio do arraste: o blur pode não vir
+    }
+    eqReset.disabled = !on;
+    eqLimitadorOff.hidden = limitadorOn;
+  }
 
   function updateSpeedLabel() {
     const v = Number(speedRange.value);
@@ -1291,6 +1332,12 @@
       if (agendadoVolRange.value !== String(v.agendado_volume)) agendadoVolRange.value = String(v.agendado_volume);
       volTravaLiberarAte(agendadoVolTrava, v.agendado_volume);
     }
+    for (const campo of Object.keys(EQ_CAMPOS)) {
+      if (eqValido(campo, v[campo]) && !vozCampoPendente(campo) && !eqArrastando.has(campo)) {
+        voz[campo] = v[campo];
+        if (EQ_CAMPOS[campo].range.value !== String(v[campo])) EQ_CAMPOS[campo].range.value = String(v[campo]);
+      }
+    }
     if (typeof v.limitador === "boolean" && !vozCampoPendente("limitador")) {
       voz.limitador = v.limitador;
       if (limitadorSwitch.checked !== v.limitador) limitadorSwitch.checked = v.limitador;
@@ -1307,6 +1354,7 @@
     updateAvisoVolLabel();
     updateVozVolLabel();
     updateAgendadoVolLabel();
+    for (const campo of Object.keys(EQ_CAMPOS)) eqRotulo(campo);
     // falhas do limitador: chaves ausentes (sem a capacidade) = sem aviso
     const nf = data.limitador_falhas_hoje;
     limitadorInfo.falhas = Number.isInteger(nf) && nf > 0 ? nf : 0;
@@ -1441,6 +1489,13 @@
       agendadoVolRange.value = String(voz.agendado_volume);
       volTravaLiberarAte(agendadoVolTrava, voz.agendado_volume);
       updateAgendadoVolLabel();
+    }
+    // v2.8.13: os controles da equalização voltam ao último valor CONFIRMADO (vale também no 403, que não relê)
+    for (const campo of Object.keys(EQ_CAMPOS)) {
+      if (campo in corpo && !vozCampoPendente(campo)) {
+        EQ_CAMPOS[campo].range.value = String(voz[campo]);
+        eqRotulo(campo);
+      }
     }
     // v2.8.8: o interruptor volta ao último valor CONFIRMADO (vale também no 403, que não relê)
     if ("limitador" in corpo && !vozCampoPendente("limitador")) {
@@ -1582,6 +1637,7 @@
       ? "O limitador não conseguiu processar " + n + (n === 1 ? " fala" : " falas") + " hoje; " + (n === 1 ? "ela saiu" : "elas saíram") + " sem o corte de agudos." + (m ? " Motivo: " + m + "." : "")
       : "");
     limitadorFalhas.hidden = !mostrar;
+    eqHabilitar();
   }
   limitadorSwitch.addEventListener("change", () => {
     updateLimitador();
@@ -1592,6 +1648,38 @@
   travarSwitch.addEventListener("change", () => {
     const b = travarSwitch.checked;
     if (b !== voz.travar_gerentes || vozCampoPendente("travar_gerentes")) vozAgendar({ travar_gerentes: b });
+  });
+
+  // v2.8.13: equalização. Grava ao SOLTAR o controle (change); vozAgendar junta tudo num POST 400 ms depois e o vozGravar
+  // manda um por vez, então arrastar vários controles seguidos não estoura o limite de taxa.
+  for (const campo of Object.keys(EQ_CAMPOS)) {
+    const { range } = EQ_CAMPOS[campo];
+    range.addEventListener("input", () => {
+      eqArrastando.add(campo);
+      eqRotulo(campo);
+    });
+    range.addEventListener("blur", () => {
+      if (!eqArrastando.delete(campo)) return;
+      if (eqValido(campo, voz[campo]) && !vozCampoPendente(campo)) {
+        range.value = String(voz[campo]);
+        eqRotulo(campo);
+      }
+    });
+    range.addEventListener("change", () => {
+      eqArrastando.delete(campo);
+      const n = Number(range.value);
+      if (eqValido(campo, n) && (n !== voz[campo] || vozCampoPendente(campo))) vozAgendar({ [campo]: n });
+    });
+    eqRotulo(campo);
+  }
+  eqReset.addEventListener("click", () => {
+    const corpo = {};
+    for (const campo of Object.keys(EQ_CAMPOS)) {
+      EQ_CAMPOS[campo].range.value = "0";
+      eqRotulo(campo);
+      if (voz[campo] !== 0 || vozCampoPendente(campo)) corpo[campo] = 0;
+    }
+    if (Object.keys(corpo).length) vozAgendar(corpo);
   });
 
   /** "Ouvir" toca no volume GRAVADO: se há mudança pendente ou em andamento, grava antes (espera até ~10 s). */
@@ -11463,6 +11551,8 @@
     // v2.8.4: volume do aviso. Em modo PIN pode() é sempre true, mas o servidor só aceita o PC das caixas (remoto = 403)
     avisoVolField.classList.toggle("perm-off", !podeAvisoVolume());
     vozVolField.classList.toggle("perm-off", !podeVozVolume()); // v2.8.5: idem, volume da voz
+    panelEq.classList.toggle("perm-off", !podeVozVolume()); // v2.8.13: equalização (em modo PIN só o PC das caixas)
+    tabEq.classList.toggle("perm-off", !podeVozVolume());
     $("travar-field").classList.toggle("perm-off", !podeVozVolume()); // v2.8.10: idem, trava da voz para gerentes
     testeRender(); // v2.8.10: tile do teste das caixas (ADM controla; os outros só veem a caixa de status tocando)
     vozHabilitar();
@@ -11472,7 +11562,7 @@
     syncTabSemantics();
     if (!pode("musica") && !pode("programacao")) rootEl.dataset.soAnuncio = "1";
     else delete rootEl.dataset.soAnuncio;
-    if ((activeTab === "music" && !pode("musica")) || (activeTab === "prog" && !pode("programacao"))) {
+    if ((activeTab === "music" && !pode("musica")) || (activeTab === "prog" && !pode("programacao")) || (activeTab === "eq" && !podeVozVolume())) {
       tabGroup.set("announce"); // chama setTab
     }
     contasAplicarPermissoes(); // v2.8 (B8): seção Contas (só modo contas) e o filtro de pessoa do histórico

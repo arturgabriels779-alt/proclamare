@@ -788,9 +788,9 @@ class TestSaidaFixada(BaseLimitador):
         gravados: list[Path] = []
         original = lim.limitar_wav
 
-        def anota(origem: Path, destino: Path) -> Path:
+        def anota(origem: Path, destino: Path, eq: Any = None) -> Path:
             gravados.append(destino)
-            return original(origem, destino)
+            return original(origem, destino, eq)
 
         with mock.patch.object(server.som_limitador, "limitar_wav", anota):
             r = self.anunciar()
